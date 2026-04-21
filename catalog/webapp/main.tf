@@ -1,6 +1,6 @@
 provider "aws" {
-  region  = "ap-southeast-1"
-  profile = "zaavedra-aws-sandbox"
+  region  = var.region
+  profile = var.profile
   default_tags {
     tags = local.common_tags
   }
