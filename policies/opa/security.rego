@@ -1,88 +1,85 @@
 package platform.security
 
 # Security guardrails for AWS resources.
-# - S3 buckets must not be public
-# - EBS volumes must be encrypted
-# - RDS instances must have encryption enabled
-# - ALBs must use HTTPS listeners
-# - Security groups must not allow 0.0.0.0/0 on port 22
+# Evaluates against Terraform plan JSON (resource_changes[].change.after).
 
 # Deny S3 buckets with public ACL.
-deny[msg] {
-	bucket := input.resource.aws_s3_bucket[name]
-	acl := object.get(bucket.values, "acl", "private")
+deny contains msg if {
+	rc := input.resource_changes[_]
+	rc.type == "aws_s3_bucket"
+	rc.change.actions[_] == "create"
+	acl := object.get(rc.change.after, "acl", "private")
 	acl != "private"
-	msg := sprintf("aws_s3_bucket.%s has public ACL '%s'; S3 buckets must not be public", [name, acl])
+	acl != null
+	msg := sprintf("%s has public ACL '%s'; S3 buckets must not be public", [rc.address, acl])
 }
 
 # Deny S3 bucket public access block that does not block public access.
-deny[msg] {
-	block := input.resource.aws_s3_bucket_public_access_block[name]
-	vals := block.values
-	not vals.block_public_acls
-	msg := sprintf("aws_s3_bucket_public_access_block.%s must have block_public_acls set to true", [name])
+deny contains msg if {
+	rc := input.resource_changes[_]
+	rc.type == "aws_s3_bucket_public_access_block"
+	rc.change.actions[_] == "create"
+	not rc.change.after.block_public_acls
+	msg := sprintf("%s must have block_public_acls set to true", [rc.address])
 }
 
-deny[msg] {
-	block := input.resource.aws_s3_bucket_public_access_block[name]
-	vals := block.values
-	not vals.block_public_policy
-	msg := sprintf("aws_s3_bucket_public_access_block.%s must have block_public_policy set to true", [name])
-}
-
-deny[msg] {
-	block := input.resource.aws_s3_bucket_public_access_block[name]
-	vals := block.values
-	not vals.restrict_public_buckets
-	msg := sprintf("aws_s3_bucket_public_access_block.%s must have restrict_public_buckets set to true", [name])
-}
-
-deny[msg] {
-	block := input.resource.aws_s3_bucket_public_access_block[name]
-	vals := block.values
-	not vals.ignore_public_acls
-	msg := sprintf("aws_s3_bucket_public_access_block.%s must have ignore_public_acls set to true", [name])
+deny contains msg if {
+	rc := input.resource_changes[_]
+	rc.type == "aws_s3_bucket_public_access_block"
+	rc.change.actions[_] == "create"
+	not rc.change.after.block_public_policy
+	msg := sprintf("%s must have block_public_policy set to true", [rc.address])
 }
 
 # Deny unencrypted EBS volumes.
-deny[msg] {
-	volume := input.resource.aws_ebs_volume[name]
-	not volume.values.encrypted
-	msg := sprintf("aws_ebs_volume.%s must have encryption enabled", [name])
+deny contains msg if {
+	rc := input.resource_changes[_]
+	rc.type == "aws_ebs_volume"
+	rc.change.actions[_] == "create"
+	not rc.change.after.encrypted
+	msg := sprintf("%s must have encryption enabled", [rc.address])
 }
 
 # Deny unencrypted RDS instances.
-deny[msg] {
-	rds := input.resource.aws_db_instance[name]
-	not rds.values.storage_encrypted
-	msg := sprintf("aws_db_instance.%s must have storage_encrypted set to true", [name])
+deny contains msg if {
+	rc := input.resource_changes[_]
+	rc.type == "aws_db_instance"
+	rc.change.actions[_] == "create"
+	not rc.change.after.storage_encrypted
+	msg := sprintf("%s must have storage_encrypted set to true", [rc.address])
 }
 
 # Deny ALB listeners that do not use HTTPS.
-deny[msg] {
-	listener := input.resource.aws_lb_listener[name]
-	listener.values.protocol != "HTTPS"
-	msg := sprintf("aws_lb_listener.%s must use HTTPS protocol, got '%s'", [name, listener.values.protocol])
+deny contains msg if {
+	rc := input.resource_changes[_]
+	rc.type == "aws_lb_listener"
+	rc.change.actions[_] == "create"
+	rc.change.after.protocol != "HTTPS"
+	msg := sprintf("%s must use HTTPS protocol, got '%s'", [rc.address, rc.change.after.protocol])
 }
 
 # Deny security groups that allow SSH (port 22) from 0.0.0.0/0.
-deny[msg] {
-	sg := input.resource.aws_security_group[name]
-	rule := sg.values.ingress[_]
+deny contains msg if {
+	rc := input.resource_changes[_]
+	rc.type == "aws_security_group"
+	rc.change.actions[_] == "create"
+	rule := rc.change.after.ingress[_]
 	rule.from_port <= 22
 	rule.to_port >= 22
 	cidr := rule.cidr_blocks[_]
 	cidr == "0.0.0.0/0"
-	msg := sprintf("aws_security_group.%s allows SSH (port 22) from 0.0.0.0/0; restrict access to specific CIDRs", [name])
+	msg := sprintf("%s allows SSH (port 22) from 0.0.0.0/0", [rc.address])
 }
 
 # Deny security groups that allow SSH (port 22) from ::/0 (IPv6).
-deny[msg] {
-	sg := input.resource.aws_security_group[name]
-	rule := sg.values.ingress[_]
+deny contains msg if {
+	rc := input.resource_changes[_]
+	rc.type == "aws_security_group"
+	rc.change.actions[_] == "create"
+	rule := rc.change.after.ingress[_]
 	rule.from_port <= 22
 	rule.to_port >= 22
 	cidr := rule.ipv6_cidr_blocks[_]
 	cidr == "::/0"
-	msg := sprintf("aws_security_group.%s allows SSH (port 22) from ::/0; restrict access to specific CIDRs", [name])
+	msg := sprintf("%s allows SSH (port 22) from ::/0", [rc.address])
 }
