@@ -38,6 +38,11 @@ var (
 func Load(configFile string) error {
 	var loadErr error
 	cfgOnce.Do(func() {
+		// Set defaults before reading any config source.
+		viper.SetDefault("catalog_path", "./catalog")
+		viper.SetDefault("log_level", "info")
+		viper.SetDefault("quiet", false)
+
 		if configFile != "" {
 			viper.SetConfigFile(configFile)
 		} else {
@@ -73,7 +78,9 @@ func BindFlags(cmd *cobra.Command) {
 	_ = viper.BindPFlag("quiet", cmd.PersistentFlags().Lookup("quiet"))
 }
 
-// Get returns the loaded configuration.
+// Get returns the loaded configuration, re-reading viper values
+// so that flag bindings are picked up after Load() runs.
 func Get() Config {
+	_ = viper.Unmarshal(&cfg)
 	return cfg
 }

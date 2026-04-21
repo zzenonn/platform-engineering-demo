@@ -37,11 +37,11 @@ type TFSpec struct {
 }
 
 type Input struct {
-	Name        string `yaml:"name"`
-	Type        string `yaml:"type"`
-	Description string `yaml:"description"`
-	Default     string `yaml:"default,omitempty"`
-	Required    bool   `yaml:"required"`
+	Name        string      `yaml:"name"`
+	Type        string      `yaml:"type"`
+	Description string      `yaml:"description"`
+	Default     any `yaml:"default,omitempty"`
+	Required    bool        `yaml:"required"`
 }
 
 type Output struct {
