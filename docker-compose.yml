@@ -29,6 +29,7 @@ services:
     volumes:
       - backstage-workdir:/tmp/terraform-workspaces
       - ./catalog:/app/catalog:ro
+      - ~/.aws:/root/.aws:ro
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:7007/healthcheck').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 30s
