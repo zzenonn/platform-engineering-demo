@@ -1,0 +1,82 @@
+app:
+  baseUrl: ${APP_BASE_URL}
+
+backend:
+  baseUrl: ${BACKEND_BASE_URL}
+  listen: ':7007'
+
+  database:
+    client: pg
+    connection:
+      host: ${POSTGRES_HOST}
+      port: ${POSTGRES_PORT}
+      user: ${POSTGRES_USER}
+      password: ${POSTGRES_PASSWORD}
+
+auth:
+  providers:
+    guest: {}
+
+catalog:
+  locations:
+    # Platform Engineering catalog entries
+    - type: file
+      target: ../../catalog/bastion/catalog-info.yaml
+      rules:
+        - allow: [Component]
+
+    - type: file
+      target: ../../catalog/ecs/catalog-info.yaml
+      rules:
+        - allow: [Component]
+
+    - type: file
+      target: ../../catalog/ecs-fargate/catalog-info.yaml
+      rules:
+        - allow: [Component]
+
+    - type: file
+      target: ../../catalog/eks/catalog-info.yaml
+      rules:
+        - allow: [Component]
+
+    - type: file
+      target: ../../catalog/eks-auto/catalog-info.yaml
+      rules:
+        - allow: [Component]
+
+    - type: file
+      target: ../../catalog/elasticache/catalog-info.yaml
+      rules:
+        - allow: [Component]
+
+    - type: file
+      target: ../../catalog/webapp/catalog-info.yaml
+      rules:
+        - allow: [Component]
+
+    # Scaffolder templates
+    - type: file
+      target: ./templates/provision-compute/template.yaml
+      rules:
+        - allow: [Template]
+
+    - type: file
+      target: ./templates/provision-containers/template.yaml
+      rules:
+        - allow: [Template]
+
+    - type: file
+      target: ./templates/provision-kubernetes/template.yaml
+      rules:
+        - allow: [Template]
+
+    - type: file
+      target: ./templates/provision-caching/template.yaml
+      rules:
+        - allow: [Template]
+
+    - type: file
+      target: ./all-catalog.yaml
+      rules:
+        - allow: [Location]

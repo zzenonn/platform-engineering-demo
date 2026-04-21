@@ -1,0 +1,164 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: provision-kubernetes
+  title: Provision Kubernetes Infrastructure
+  description: Deploy EKS standard or EKS Auto Mode Kubernetes clusters on AWS using Terraform
+  tags:
+    - terraform
+    - aws
+    - kubernetes
+    - eks
+spec:
+  owner: platform-team
+  type: infrastructure
+
+  parameters:
+    - title: Blueprint Selection
+      required:
+        - blueprint
+      properties:
+        blueprint:
+          title: Kubernetes Blueprint
+          type: string
+          description: Choose the Kubernetes cluster blueprint
+          enum:
+            - eks
+            - eks-auto
+          enumNames:
+            - EKS Standard (Karpenter auto-scaling, Fargate profiles, IRSA)
+            - EKS Auto Mode (Automated compute, native load balancing, OIDC/IRSA)
+
+    - title: Project Details
+      required:
+        - project_name
+        - environment
+        - owner
+      properties:
+        project_name:
+          title: Project Name
+          type: string
+          description: Name of the project (used for resource tagging and naming)
+          pattern: '^[a-zA-Z][a-zA-Z0-9-]*$'
+          ui:autofocus: true
+        environment:
+          title: Environment
+          type: string
+          description: Target deployment environment
+          enum:
+            - Dev
+            - Staging
+            - Production
+          default: Dev
+        region:
+          title: AWS Region
+          type: string
+          description: AWS region for deployment
+          enum:
+            - ap-southeast-1
+            - ap-southeast-2
+            - us-east-1
+            - us-west-2
+            - eu-west-1
+            - eu-central-1
+          default: ap-southeast-1
+        owner:
+          title: Owner
+          type: string
+          description: Team or individual responsible for this infrastructure
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+        cost_center:
+          title: Cost Center
+          type: string
+          description: Cost center code for billing attribution
+        eks_version:
+          title: Kubernetes Version
+          type: string
+          description: EKS Kubernetes version
+          enum:
+            - '1.31'
+            - '1.32'
+            - '1.33'
+          default: '1.33'
+
+  steps:
+    - id: fetch-blueprint
+      name: Fetch Blueprint
+      action: fetch:template
+      input:
+        url: ../../../catalog/${{ parameters.blueprint }}
+        targetPath: ./terraform
+        values:
+          project_name: ${{ parameters.project_name }}
+          environment: ${{ parameters.environment }}
+          region: ${{ parameters.region }}
+          eks_version: ${{ parameters.eks_version }}
+
+    - id: generate-tfvars
+      name: Generate Terraform Variables
+      action: fetch:template
+      input:
+        url: ./skeleton
+        targetPath: ./terraform
+        values:
+          project_name: ${{ parameters.project_name }}
+          environment: ${{ parameters.environment }}
+          region: ${{ parameters.region }}
+          owner: ${{ parameters.owner }}
+          cost_center: ${{ parameters.cost_center }}
+          blueprint: ${{ parameters.blueprint }}
+          eks_version: ${{ parameters.eks_version }}
+
+    - id: publish
+      name: Publish to GitHub
+      action: publish:github
+      input:
+        allowedHosts: ['github.com']
+        repoUrl: github.com?owner=${{ parameters.owner }}&repo=infra-${{ parameters.project_name }}-${{ parameters.environment | lower }}
+        description: '${{ parameters.blueprint }} Kubernetes cluster for ${{ parameters.project_name }} (${{ parameters.environment }})'
+        defaultBranch: main
+        repoVisibility: private
+
+    - id: terraform-plan
+      name: Terraform Plan
+      action: terraform:plan
+      input:
+        workingDirectory: ./terraform
+        backendConfig:
+          key: ${{ parameters.project_name }}/${{ parameters.environment }}/${{ parameters.blueprint }}/terraform.tfstate
+        variables:
+          project_name: ${{ parameters.project_name }}
+          environment: ${{ parameters.environment }}
+          region: ${{ parameters.region }}
+          eks_version: ${{ parameters.eks_version }}
+
+    - id: terraform-apply
+      name: Terraform Apply
+      action: terraform:apply
+      input:
+        workingDirectory: ./terraform
+        backendConfig:
+          key: ${{ parameters.project_name }}/${{ parameters.environment }}/${{ parameters.blueprint }}/terraform.tfstate
+        variables:
+          project_name: ${{ parameters.project_name }}
+          environment: ${{ parameters.environment }}
+          region: ${{ parameters.region }}
+          eks_version: ${{ parameters.eks_version }}
+
+    - id: register
+      name: Register in Backstage Catalog
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps['publish'].output.repoContentsUrl }}
+        catalogInfoPath: /catalog-info.yaml
+
+  output:
+    links:
+      - title: Repository
+        url: ${{ steps['publish'].output.remoteUrl }}
+      - title: Open in Backstage Catalog
+        icon: catalog
+        entityRef: ${{ steps['register'].output.entityRef }}

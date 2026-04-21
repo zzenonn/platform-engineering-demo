@@ -1,0 +1,152 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: provision-containers
+  title: Provision Container Infrastructure
+  description: Deploy ECS on EC2 or ECS Fargate infrastructure on AWS with CI/CD pipelines using Terraform
+  tags:
+    - terraform
+    - aws
+    - containers
+    - ecs
+    - cicd
+spec:
+  owner: platform-team
+  type: infrastructure
+
+  parameters:
+    - title: Blueprint Selection
+      required:
+        - blueprint
+      properties:
+        blueprint:
+          title: Container Blueprint
+          type: string
+          description: Choose the container orchestration blueprint
+          enum:
+            - ecs
+            - ecs-fargate
+          enumNames:
+            - ECS on EC2 (Blue-green deployments, ALB routing, auto-scaling)
+            - ECS Fargate (Serverless containers, blue-green deployments, auto-scaling)
+
+    - title: Project Details
+      required:
+        - project_name
+        - environment
+        - owner
+      properties:
+        project_name:
+          title: Project Name
+          type: string
+          description: Name of the project (used for resource tagging and naming)
+          pattern: '^[a-zA-Z][a-zA-Z0-9-]*$'
+          ui:autofocus: true
+        environment:
+          title: Environment
+          type: string
+          description: Target deployment environment
+          enum:
+            - Dev
+            - Staging
+            - Production
+          default: Dev
+        region:
+          title: AWS Region
+          type: string
+          description: AWS region for deployment
+          enum:
+            - ap-southeast-1
+            - ap-southeast-2
+            - us-east-1
+            - us-west-2
+            - eu-west-1
+            - eu-central-1
+          default: ap-southeast-1
+        owner:
+          title: Owner
+          type: string
+          description: Team or individual responsible for this infrastructure
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+        cost_center:
+          title: Cost Center
+          type: string
+          description: Cost center code for billing attribution
+
+  steps:
+    - id: fetch-blueprint
+      name: Fetch Blueprint
+      action: fetch:template
+      input:
+        url: ../../../catalog/${{ parameters.blueprint }}
+        targetPath: ./terraform
+        values:
+          project_name: ${{ parameters.project_name }}
+          environment: ${{ parameters.environment }}
+          region: ${{ parameters.region }}
+
+    - id: generate-tfvars
+      name: Generate Terraform Variables
+      action: fetch:template
+      input:
+        url: ./skeleton
+        targetPath: ./terraform
+        values:
+          project_name: ${{ parameters.project_name }}
+          environment: ${{ parameters.environment }}
+          region: ${{ parameters.region }}
+          owner: ${{ parameters.owner }}
+          cost_center: ${{ parameters.cost_center }}
+          blueprint: ${{ parameters.blueprint }}
+
+    - id: publish
+      name: Publish to GitHub
+      action: publish:github
+      input:
+        allowedHosts: ['github.com']
+        repoUrl: github.com?owner=${{ parameters.owner }}&repo=infra-${{ parameters.project_name }}-${{ parameters.environment | lower }}
+        description: '${{ parameters.blueprint }} infrastructure for ${{ parameters.project_name }} (${{ parameters.environment }})'
+        defaultBranch: main
+        repoVisibility: private
+
+    - id: terraform-plan
+      name: Terraform Plan
+      action: terraform:plan
+      input:
+        workingDirectory: ./terraform
+        backendConfig:
+          key: ${{ parameters.project_name }}/${{ parameters.environment }}/${{ parameters.blueprint }}/terraform.tfstate
+        variables:
+          project_name: ${{ parameters.project_name }}
+          environment: ${{ parameters.environment }}
+          region: ${{ parameters.region }}
+
+    - id: terraform-apply
+      name: Terraform Apply
+      action: terraform:apply
+      input:
+        workingDirectory: ./terraform
+        backendConfig:
+          key: ${{ parameters.project_name }}/${{ parameters.environment }}/${{ parameters.blueprint }}/terraform.tfstate
+        variables:
+          project_name: ${{ parameters.project_name }}
+          environment: ${{ parameters.environment }}
+          region: ${{ parameters.region }}
+
+    - id: register
+      name: Register in Backstage Catalog
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps['publish'].output.repoContentsUrl }}
+        catalogInfoPath: /catalog-info.yaml
+
+  output:
+    links:
+      - title: Repository
+        url: ${{ steps['publish'].output.remoteUrl }}
+      - title: Open in Backstage Catalog
+        icon: catalog
+        entityRef: ${{ steps['register'].output.entityRef }}

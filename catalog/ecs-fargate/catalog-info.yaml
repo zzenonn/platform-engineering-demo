@@ -1,0 +1,26 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: ecs-fargate-blueprint
+  description: Serverless ECS Fargate with ALB, CI/CD pipeline, CodeDeploy blue-green deployments, and auto-scaling
+  tags:
+    - terraform
+    - aws
+    - containers
+    - compute
+    - ecs
+    - fargate
+    - serverless
+  annotations:
+    backstage.io/techdocs-ref: dir:.
+    github.com/project-slug: zzenonn/platform-engineering
+  links:
+    - url: https://github.com/zzenonn/platform-engineering/tree/main/catalog/ecs-fargate
+      title: Terraform Source
+      icon: code
+spec:
+  type: infrastructure-blueprint
+  lifecycle: production
+  owner: platform-team
+  system: platform-engineering
+  providesApis: []

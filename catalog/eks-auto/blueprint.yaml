@@ -1,0 +1,113 @@
+apiVersion: platform.engineering/v1
+kind: InfrastructureBlueprint
+metadata:
+  name: eks-auto
+  version: "1.0.0"
+  description: "Advanced EKS with Auto Mode compute, native elastic load balancing, block storage, and OIDC/IRSA support"
+  owner: platform-team
+  tags:
+    - kubernetes
+    - containers
+    - eks
+    - auto-mode
+    - compute
+  category: kubernetes
+spec:
+  provider: aws
+  terraform:
+    source: ./
+    requiredVersion: ">= 1.0"
+  inputs:
+    - name: project_name
+      type: string
+      description: "Project name for tagging purposes"
+      required: false
+      default: "Demo-EKS-Auto"
+    - name: region
+      type: string
+      description: "AWS region to deploy resources"
+      required: false
+      default: "ap-southeast-1"
+    - name: environment
+      type: string
+      description: "Environment name for tagging purposes"
+      required: false
+      default: "Dev"
+    - name: db_port
+      type: number
+      description: "Port of the database being used"
+      required: false
+      default: 5432
+    - name: profile
+      type: string
+      description: "AWS profile to use"
+      required: false
+      default: "default"
+    - name: codestar_connection_arn
+      type: string
+      description: "ARN of Codestar connection"
+      required: false
+      default: ""
+    - name: eks_version
+      type: string
+      description: "Kubernetes version for the EKS cluster"
+      required: false
+      default: "1.31"
+    - name: kms_deletion_window
+      type: number
+      description: "KMS key deletion window in days"
+      required: false
+      default: 10
+    - name: bootstrap_self_managed_addons
+      type: bool
+      description: "Whether to bootstrap self-managed addons"
+      required: false
+      default: false
+    - name: compute_node_pools
+      type: list
+      description: "List of node pools for EKS Auto Mode compute configuration"
+      required: false
+      default: ["general-purpose", "system"]
+    - name: networks
+      type: map
+      description: "All information regarding network configuration including CIDR block, subnet counts, CIDR bits, and NAT gateway count"
+      required: false
+      default:
+        cidr_block: "10.0.0.0/16"
+        public_subnets: 3
+        private_subnets: 3
+        db_subnets: 3
+        private_cidr_bits: 8
+        public_cidr_bits: 8
+        db_cidr_bits: 8
+        nat_gateways: 3
+  outputs:
+    - name: vpc_id
+      description: "The ID of the VPC"
+    - name: eks_cluster_id
+      description: "The ID of the EKS cluster"
+    - name: kube_node_role_arn
+      description: "The ARN of the IAM role for the EKS node group"
+    - name: kube_node_role_name
+      description: "The name of the IAM role for the EKS node group"
+    - name: eks_cluster_name
+      description: "The name of the EKS cluster"
+    - name: endpoint
+      description: "The endpoint for the EKS cluster"
+    - name: kubeconfig-certificate-authority-data
+      description: "The certificate authority data for the EKS cluster kubeconfig"
+    - name: region
+      description: "The AWS region where resources are deployed"
+    - name: oidc_provider_arn
+      description: "The ARN of the OIDC provider for IRSA"
+    - name: oidc_provider_url
+      description: "The URL of the OIDC provider for IRSA"
+  dependencies:
+    - "github.com/zzenonn/AWSTerraformConfigurations//modules/infrastructure/network"
+    - "EKS Auto Mode with native compute node pools"
+    - "AWS VPC CNI and Pod Identity Agent addons"
+    - "KMS for secrets encryption"
+    - "OIDC provider for IRSA (IAM Roles for Service Accounts)"
+  estimatedCost:
+    monthly: "$200-800"
+    note: "Varies by Auto Mode compute usage. EKS control plane is $73/month. Auto Mode manages node provisioning and scaling automatically."

@@ -1,0 +1,64 @@
+apiVersion: platform.engineering/v1
+kind: InfrastructureBlueprint
+metadata:
+  name: bastion
+  version: "1.0.0"
+  description: "Bastion host environment with full VPC networking, public/private/DB subnets, NAT gateways, and security groups"
+  owner: platform-team
+  tags:
+    - compute
+    - networking
+    - bastion
+    - vpc
+  category: networking
+spec:
+  provider: aws
+  terraform:
+    source: ./
+    requiredVersion: ">= 1.0"
+  inputs:
+    - name: project_name
+      type: string
+      description: "Project name for tagging purposes"
+      required: false
+      default: "Demo"
+    - name: profile
+      type: string
+      description: "AWS profile to use"
+      required: false
+      default: "default"
+    - name: region
+      type: string
+      description: "AWS region to deploy resources"
+      required: false
+      default: "ap-southeast-1"
+    - name: environment
+      type: string
+      description: "Environment name for tagging purposes"
+      required: false
+      default: "Dev"
+    - name: db_port
+      type: number
+      description: "Port of the database being used"
+      required: false
+      default: 5432
+    - name: networks
+      type: map
+      description: "All information regarding network configuration including CIDR block, subnet counts, CIDR bits, and NAT gateway count"
+      required: false
+      default:
+        cidr_block: "10.0.0.0/16"
+        public_subnets: 3
+        private_subnets: 3
+        db_subnets: 3
+        private_cidr_bits: 8
+        public_cidr_bits: 8
+        db_cidr_bits: 8
+        nat_gateways: 3
+  outputs: []
+  dependencies:
+    - "github.com/zzenonn/AWSTerraformConfigurations//modules/infrastructure/network"
+    - "github.com/zzenonn/AWSTerraformConfigurations//modules/infrastructure/instances"
+  estimatedCost:
+    monthly: "$50-150"
+    note: "Varies by instance type, NAT gateway count, and region. NAT gateways are the primary cost driver."

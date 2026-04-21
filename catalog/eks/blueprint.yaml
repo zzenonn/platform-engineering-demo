@@ -1,0 +1,175 @@
+apiVersion: platform.engineering/v1
+kind: InfrastructureBlueprint
+metadata:
+  name: eks
+  version: "1.0.0"
+  description: "Managed Kubernetes (EKS) with Karpenter auto-scaling, KMS-encrypted secrets, Fargate profiles, and IRSA support"
+  owner: platform-team
+  tags:
+    - kubernetes
+    - containers
+    - eks
+    - karpenter
+    - compute
+  category: kubernetes
+spec:
+  provider: aws
+  terraform:
+    source: ./
+    requiredVersion: ">= 1.0"
+  inputs:
+    - name: project_name
+      type: string
+      description: "Project name for tagging purposes"
+      required: false
+      default: "Demo"
+    - name: region
+      type: string
+      description: "AWS region to deploy resources"
+      required: false
+      default: "ap-southeast-1"
+    - name: environment
+      type: string
+      description: "Environment name for tagging purposes"
+      required: false
+      default: "Dev"
+    - name: db_port
+      type: number
+      description: "Port of the database being used"
+      required: false
+      default: 5432
+    - name: profile
+      type: string
+      description: "AWS profile to use"
+      required: false
+      default: "default"
+    - name: codestar_connection_arn
+      type: string
+      description: "ARN of Codestar connection"
+      required: false
+      default: ""
+    - name: fargate_deployment
+      type: bool
+      description: "Whether to deploy Fargate"
+      required: false
+      default: false
+    - name: karpenter_namespace
+      type: string
+      description: "Namespace for Karpenter"
+      required: false
+      default: "karpenter"
+    - name: karpenter_service_account_name
+      type: string
+      description: "Service account name for Karpenter"
+      required: false
+      default: "karpenter"
+    - name: aws_lb_controller_namespace
+      type: string
+      description: "Namespace for AWS LB Controller"
+      required: false
+      default: "aws-load-balancer-controller-system"
+    - name: aws_lb_controller_service_account_name
+      type: string
+      description: "Service account name for AWS LB Controller"
+      required: false
+      default: "aws-load-balancer-controller"
+    - name: eks_version
+      type: string
+      description: "Kubernetes version for the EKS cluster"
+      required: false
+      default: "1.33"
+    - name: node_instance_types
+      type: list
+      description: "Instance types for EKS node group"
+      required: false
+      default: ["c5.xlarge"]
+    - name: node_disk_size
+      type: number
+      description: "Disk size in GB for EKS nodes"
+      required: false
+      default: 200
+    - name: node_desired_size
+      type: number
+      description: "Desired number of nodes in the node group"
+      required: false
+      default: 5
+    - name: node_max_size
+      type: number
+      description: "Maximum number of nodes in the node group"
+      required: false
+      default: 5
+    - name: node_min_size
+      type: number
+      description: "Minimum number of nodes in the node group"
+      required: false
+      default: 0
+    - name: kms_deletion_window
+      type: number
+      description: "KMS key deletion window in days"
+      required: false
+      default: 10
+    - name: default_tags
+      type: map
+      description: "Default tags to apply to all resources"
+      required: false
+      default:
+        auto-delete: "no"
+        auto-stop: "no"
+    - name: karpenter_sqs_message_retention
+      type: number
+      description: "Message retention period in seconds for Karpenter interruption queue"
+      required: false
+      default: 300
+    - name: networks
+      type: map
+      description: "All information regarding network configuration including CIDR block, subnet counts, CIDR bits, and NAT gateway count"
+      required: false
+      default:
+        cidr_block: "10.0.0.0/16"
+        public_subnets: 3
+        private_subnets: 3
+        db_subnets: 3
+        private_cidr_bits: 8
+        public_cidr_bits: 9
+        db_cidr_bits: 8
+        nat_gateways: 3
+  outputs:
+    - name: vpc_id
+      description: "The ID of the VPC"
+    - name: eks_cluster_id
+      description: "The ID of the EKS cluster"
+    - name: kube_alb_controller_role_arn
+      description: "The ARN of the IAM role for the ALB controller"
+    - name: kube_gateway_controller_role_arn
+      description: "The ARN of the IAM role for the Gateway controller"
+    - name: kube_ebs_csi_controller_role_arn
+      description: "The ARN of the IAM role for the EBS CSI controller"
+    - name: kube_apigw_controller_role_arn
+      description: "The ARN of the IAM role for the API Gateway controller"
+    - name: kube_node_role_arn
+      description: "The ARN of the IAM role for the EKS node group"
+    - name: kube_node_role_name
+      description: "The name of the IAM role for the EKS node group"
+    - name: kube_adot_collector_role_arn
+      description: "The ARN of the IAM role for the ADOT Collector"
+    - name: kube_karpenter_controller_role_arn
+      description: "The ARN of the IAM role for the Karpenter controller"
+    - name: karpenter_interruption_sqs_queue_name
+      description: "The name of the SQS queue for Karpenter interruption handling"
+    - name: eks_cluster_name
+      description: "The name of the EKS cluster"
+    - name: endpoint
+      description: "The endpoint for the EKS cluster"
+    - name: kubeconfig-certificate-authority-data
+      description: "The certificate authority data for the EKS cluster kubeconfig"
+    - name: region
+      description: "The AWS region where resources are deployed"
+  dependencies:
+    - "modules/infrastructure/network (local)"
+    - "EKS managed node groups"
+    - "Karpenter for auto-scaling"
+    - "AWS VPC CNI and Pod Identity Agent addons"
+    - "KMS for secrets encryption"
+  estimatedCost:
+    monthly: "$300-1000"
+    note: "Varies by node count and instance types. EKS control plane is $73/month. Node costs depend on c5.xlarge ($0.17/hr) count and Karpenter scaling."

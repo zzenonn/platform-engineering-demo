@@ -1,0 +1,25 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: elasticache-blueprint
+  description: Redis caching with both single-node and cluster-mode replication group, VPC networking, and bastion host for access
+  tags:
+    - terraform
+    - aws
+    - caching
+    - database
+    - redis
+    - elasticache
+  annotations:
+    backstage.io/techdocs-ref: dir:.
+    github.com/project-slug: zzenonn/platform-engineering
+  links:
+    - url: https://github.com/zzenonn/platform-engineering/tree/main/catalog/elasticache
+      title: Terraform Source
+      icon: code
+spec:
+  type: infrastructure-blueprint
+  lifecycle: production
+  owner: platform-team
+  system: platform-engineering
+  providesApis: []

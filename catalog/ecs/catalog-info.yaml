@@ -1,0 +1,25 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: ecs-blueprint
+  description: ECS on EC2 with CI/CD pipeline, CodeDeploy blue-green deployments, ALB-based routing, and auto-scaling
+  tags:
+    - terraform
+    - aws
+    - containers
+    - compute
+    - ecs
+    - cicd
+  annotations:
+    backstage.io/techdocs-ref: dir:.
+    github.com/project-slug: zzenonn/platform-engineering
+  links:
+    - url: https://github.com/zzenonn/platform-engineering/tree/main/catalog/ecs
+      title: Terraform Source
+      icon: code
+spec:
+  type: infrastructure-blueprint
+  lifecycle: production
+  owner: platform-team
+  system: platform-engineering
+  providesApis: []

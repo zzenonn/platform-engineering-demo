@@ -1,0 +1,93 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ECS Blueprint Input",
+  "description": "Input validation schema for the ECS (EC2 launch type) catalog blueprint",
+  "type": "object",
+  "properties": {
+    "project_name": {
+      "type": "string",
+      "description": "Project name for tagging purposes",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z][A-Za-z0-9-]*$",
+      "default": "Demo"
+    },
+    "region": {
+      "type": "string",
+      "description": "AWS region to deploy resources",
+      "enum": ["us-east-1", "us-west-2", "eu-west-1"]
+    },
+    "profile": {
+      "type": "string",
+      "description": "AWS profile to use",
+      "minLength": 1,
+      "default": "default"
+    },
+    "environment": {
+      "type": "string",
+      "description": "Environment name for tagging purposes",
+      "enum": ["dev", "staging", "prod"]
+    },
+    "db_port": {
+      "type": "integer",
+      "description": "Port of the database being used",
+      "minimum": 1024,
+      "maximum": 65535,
+      "default": 5432
+    },
+    "codestar_connection_arn": {
+      "type": "string",
+      "description": "ARN of Codestar connection",
+      "pattern": "^(arn:aws:codestar-connections:[a-z0-9-]+:[0-9]{12}:connection/[a-f0-9-]+)?$"
+    },
+    "networks": {
+      "type": "object",
+      "description": "Network configuration object",
+      "properties": {
+        "cidr_block": {
+          "type": "string",
+          "pattern": "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"
+        },
+        "public_subnets": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        },
+        "private_subnets": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        },
+        "db_subnets": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        },
+        "public_cidr_bits": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 12
+        },
+        "private_cidr_bits": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 12
+        },
+        "db_cidr_bits": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 12
+        },
+        "nat_gateways": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        }
+      },
+      "required": ["cidr_block", "public_subnets", "private_subnets", "db_subnets", "public_cidr_bits", "private_cidr_bits", "db_cidr_bits", "nat_gateways"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["project_name", "environment"],
+  "additionalProperties": false
+}

@@ -1,0 +1,73 @@
+---
+# Checkov configuration for platform engineering IDP demo
+# https://www.checkov.io/2.Basics/CLI%20Command%20Reference.html
+
+framework:
+  - terraform
+
+# Output configuration
+output:
+  - cli
+  - junitxml
+
+output-file-path: reports/checkov
+
+# Compact output for readability
+compact: true
+
+# Enable relevant AWS checks
+check:
+  - CKV_AWS_18   # S3 bucket access logging
+  - CKV_AWS_19   # S3 bucket server-side encryption
+  - CKV_AWS_21   # S3 bucket versioning
+  - CKV_AWS_23   # Security group restricts ingress from 0.0.0.0/0
+  - CKV_AWS_24   # Security group does not allow ingress from 0.0.0.0/0 to port 22
+  - CKV_AWS_25   # Security group does not allow ingress from 0.0.0.0/0 to port 3389
+  - CKV_AWS_26   # SNS topic encryption
+  - CKV_AWS_27   # SQS queue encryption
+  - CKV_AWS_28   # DynamoDB point-in-time recovery
+  - CKV_AWS_33   # KMS key rotation
+  - CKV_AWS_35   # CloudTrail log file validation
+  - CKV_AWS_36   # CloudTrail log encryption
+  - CKV_AWS_37   # ECS task definition logging
+  - CKV_AWS_39   # IAM no inline policies
+  - CKV_AWS_40   # IAM no inline policies on user
+  - CKV_AWS_46   # ECS task definition no sensitive env vars
+  - CKV_AWS_58   # EKS secrets encryption
+  - CKV_AWS_78   # EKS control plane logging
+  - CKV_AWS_79   # IMDSv2 enforced on EC2
+  - CKV_AWS_111  # IAM policy no wildcard actions
+  - CKV_AWS_126  # EKS private endpoint
+  - CKV_AWS_131  # ALB drop invalid headers
+  - CKV_AWS_144  # S3 cross-region replication
+  - CKV_AWS_145  # S3 bucket encrypted with KMS
+  - CKV_AWS_149  # Security group description
+  - CKV_AWS_150  # Load balancer deletion protection
+  - CKV_AWS_158  # CloudWatch log group encryption
+  - CKV_AWS_260  # Security group no unrestricted ingress to port 80
+  - CKV_AWS_338  # CloudWatch log group retention 1 year
+  - CKV_AWS_341  # Launch template IMDSv2
+
+# Skip checks that are too noisy for a demo environment
+skip-check:
+  - CKV_AWS_144  # S3 cross-region replication - not needed for demo
+  - CKV_AWS_338  # CloudWatch log group 1yr retention - overkill for demo
+  - CKV_AWS_150  # ALB deletion protection - blocks teardown in demo
+  - CKV_AWS_111  # IAM wildcard actions - demo policies use wildcards by design
+  - CKV_TF_1     # Module source pinning - demo uses relative paths
+  - CKV2_AWS_5   # Security group attached to ENI - false positives on new SGs
+
+# Soft fail so pipeline continues even with findings
+soft-fail: true
+
+# Directory to scan
+directory:
+  - catalog/
+
+# Skip paths not relevant to scanning
+skip-path:
+  - catalog/**/node_modules
+  - catalog/**/.terraform
+  - docs/
+  - scripts/
+  - pipelines/

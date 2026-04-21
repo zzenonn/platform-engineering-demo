@@ -1,0 +1,167 @@
+app:
+  title: Platform Engineering IDP
+  baseUrl: http://localhost:3000
+
+  packages: all
+
+  extensions:
+    - nav-item:search: false
+    - nav-item:user-settings: false
+    - nav-item:catalog: false
+    - nav-item:scaffolder: false
+    - page:catalog:
+        config:
+          path: /
+
+organization:
+  name: Platform Engineering
+
+backend:
+  baseUrl: http://localhost:7007
+  listen:
+    port: 7007
+  csp:
+    connect-src: ["'self'", 'http:', 'https:']
+  cors:
+    origin: http://localhost:3000
+    methods: [GET, HEAD, PATCH, POST, PUT, DELETE]
+    credentials: true
+  database:
+    client: pg
+    connection:
+      host: ${POSTGRES_HOST}
+      port: ${POSTGRES_PORT}
+      user: ${POSTGRES_USER}
+      password: ${POSTGRES_PASSWORD}
+  actions:
+    pluginSources:
+      - auth
+      - catalog
+      - scaffolder
+
+integrations:
+  github:
+    - host: github.com
+      token: ${GITHUB_TOKEN}
+
+proxy: {}
+
+techdocs:
+  builder: local
+  generator:
+    runIn: local
+  publisher:
+    type: local
+
+auth:
+  providers:
+    guest:
+      dangerouslyAllowOutsideDevelopment: true
+
+scaffolder:
+  defaultAuthor:
+    name: Platform Engineering Bot
+    email: platform-engineering@example.com
+  defaultCommitMessage: "feat: provision infrastructure via Backstage IDP"
+
+terraform:
+  # ADR-003 Option B: Real Terraform runs
+  defaultWorkingDirectory: /tmp/terraform-workspaces
+  backendConfig:
+    type: s3
+    bucket: ${TF_STATE_BUCKET}
+    region: ${TF_STATE_REGION}
+    dynamodbTable: ${TF_LOCK_TABLE}
+
+catalog:
+  import:
+    entityFilename: catalog-info.yaml
+    pullRequestBranchName: backstage-integration
+  rules:
+    - allow: [Component, System, API, Resource, Location, Template]
+  locations:
+    # Platform Engineering catalog entries
+    - type: file
+      target: ../../catalog/bastion/catalog-info.yaml
+      rules:
+        - allow: [Component]
+
+    - type: file
+      target: ../../catalog/ecs/catalog-info.yaml
+      rules:
+        - allow: [Component]
+
+    - type: file
+      target: ../../catalog/ecs-fargate/catalog-info.yaml
+      rules:
+        - allow: [Component]
+
+    - type: file
+      target: ../../catalog/eks/catalog-info.yaml
+      rules:
+        - allow: [Component]
+
+    - type: file
+      target: ../../catalog/eks-auto/catalog-info.yaml
+      rules:
+        - allow: [Component]
+
+    - type: file
+      target: ../../catalog/elasticache/catalog-info.yaml
+      rules:
+        - allow: [Component]
+
+    - type: file
+      target: ../../catalog/webapp/catalog-info.yaml
+      rules:
+        - allow: [Component]
+
+    # Scaffolder templates
+    - type: file
+      target: ./templates/provision-compute/template.yaml
+      rules:
+        - allow: [Template]
+
+    - type: file
+      target: ./templates/provision-containers/template.yaml
+      rules:
+        - allow: [Template]
+
+    - type: file
+      target: ./templates/provision-kubernetes/template.yaml
+      rules:
+        - allow: [Template]
+
+    - type: file
+      target: ./templates/provision-caching/template.yaml
+      rules:
+        - allow: [Template]
+
+    # All-in-one catalog location
+    - type: file
+      target: ./all-catalog.yaml
+      rules:
+        - allow: [Location]
+
+    # Example data from scaffold (can be removed)
+    - type: file
+      target: ../../examples/entities.yaml
+
+    - type: file
+      target: ../../examples/template/template.yaml
+      rules:
+        - allow: [Template]
+
+    - type: file
+      target: ../../examples/org.yaml
+      rules:
+        - allow: [User, Group]
+
+kubernetes: {}
+
+permission:
+  enabled: true
+
+mcpActions:
+  name: 'Platform Engineering IDP'
+  description: 'Tools for managing infrastructure blueprints, provisioning AWS resources, and exploring the platform catalog'

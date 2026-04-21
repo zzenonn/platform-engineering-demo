@@ -1,0 +1,25 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: eks-auto-blueprint
+  description: Advanced EKS with Auto Mode compute, native elastic load balancing, block storage, and OIDC/IRSA support
+  tags:
+    - terraform
+    - aws
+    - kubernetes
+    - containers
+    - eks
+    - auto-mode
+  annotations:
+    backstage.io/techdocs-ref: dir:.
+    github.com/project-slug: zzenonn/platform-engineering
+  links:
+    - url: https://github.com/zzenonn/platform-engineering/tree/main/catalog/eks-auto
+      title: Terraform Source
+      icon: code
+spec:
+  type: infrastructure-blueprint
+  lifecycle: production
+  owner: platform-team
+  system: platform-engineering
+  providesApis: []

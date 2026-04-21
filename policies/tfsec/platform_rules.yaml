@@ -1,0 +1,211 @@
+---
+# Custom TFSec rules for platform engineering IDP demo
+# https://aquasecurity.github.io/tfsec/latest/guides/configuration/custom-checks/
+
+checks:
+
+  ##############################################################################
+  # Rule 1: Enforce encryption at rest for S3 buckets
+  ##############################################################################
+  - code: CUSTOM_AWS_001
+    description: S3 buckets must have server-side encryption enabled
+    impact: Data stored in S3 without encryption may be exposed if access controls fail
+    resolution: Add a server_side_encryption_configuration block with AES256 or aws:kms
+    requiredTypes:
+      - resource
+    requiredLabels:
+      - aws_s3_bucket
+    severity: HIGH
+    matchSpec:
+      name: server_side_encryption_configuration
+      action: isPresent
+    errorMessage: >
+      S3 bucket does not have server-side encryption configured.
+      All S3 buckets must use encryption at rest (AES256 or KMS).
+
+  ##############################################################################
+  # Rule 2: Enforce encryption at rest for RDS instances
+  ##############################################################################
+  - code: CUSTOM_AWS_002
+    description: RDS instances must have encryption at rest enabled
+    impact: Database data stored without encryption may be exposed
+    resolution: Set storage_encrypted to true on the aws_db_instance resource
+    requiredTypes:
+      - resource
+    requiredLabels:
+      - aws_db_instance
+    severity: HIGH
+    matchSpec:
+      name: storage_encrypted
+      action: equals
+      value: true
+    errorMessage: >
+      RDS instance does not have storage encryption enabled.
+      Set storage_encrypted = true.
+
+  ##############################################################################
+  # Rule 3: Enforce encryption at rest for EBS volumes
+  ##############################################################################
+  - code: CUSTOM_AWS_003
+    description: EBS volumes must be encrypted
+    impact: Data on unencrypted EBS volumes may be exposed
+    resolution: Set encrypted to true on aws_ebs_volume resources
+    requiredTypes:
+      - resource
+    requiredLabels:
+      - aws_ebs_volume
+    severity: HIGH
+    matchSpec:
+      name: encrypted
+      action: equals
+      value: true
+    errorMessage: >
+      EBS volume is not encrypted. Set encrypted = true.
+
+  ##############################################################################
+  # Rule 4: Enforce encryption for ElastiCache replication groups
+  ##############################################################################
+  - code: CUSTOM_AWS_004
+    description: ElastiCache replication groups must have encryption at rest
+    impact: Cached data without encryption may be exposed
+    resolution: Set at_rest_encryption_enabled to true
+    requiredTypes:
+      - resource
+    requiredLabels:
+      - aws_elasticache_replication_group
+    severity: HIGH
+    matchSpec:
+      name: at_rest_encryption_enabled
+      action: equals
+      value: true
+    errorMessage: >
+      ElastiCache replication group does not have at-rest encryption enabled.
+      Set at_rest_encryption_enabled = true.
+
+  ##############################################################################
+  # Rule 5: Enforce mandatory tagging - Environment tag
+  ##############################################################################
+  - code: CUSTOM_AWS_010
+    description: All taggable resources must include an Environment tag
+    impact: Resources without Environment tags cannot be tracked or managed by environment
+    resolution: Add an Environment tag to the resource tags block
+    requiredTypes:
+      - resource
+    requiredLabels:
+      - aws_instance
+      - aws_s3_bucket
+      - aws_db_instance
+      - aws_ecs_cluster
+      - aws_eks_cluster
+      - aws_elasticache_replication_group
+      - aws_lb
+      - aws_security_group
+      - aws_vpc
+      - aws_subnet
+    severity: MEDIUM
+    matchSpec:
+      name: tags
+      action: contains
+      value: Environment
+    errorMessage: >
+      Resource is missing the required 'Environment' tag.
+      All resources must include an Environment tag for cost tracking and management.
+
+  ##############################################################################
+  # Rule 6: Enforce mandatory tagging - Project tag
+  ##############################################################################
+  - code: CUSTOM_AWS_011
+    description: All taggable resources must include a Project tag
+    impact: Resources without Project tags cannot be attributed to a project
+    resolution: Add a Project tag to the resource tags block
+    requiredTypes:
+      - resource
+    requiredLabels:
+      - aws_instance
+      - aws_s3_bucket
+      - aws_db_instance
+      - aws_ecs_cluster
+      - aws_eks_cluster
+      - aws_elasticache_replication_group
+      - aws_lb
+      - aws_security_group
+      - aws_vpc
+      - aws_subnet
+    severity: MEDIUM
+    matchSpec:
+      name: tags
+      action: contains
+      value: Project
+    errorMessage: >
+      Resource is missing the required 'Project' tag.
+      All resources must include a Project tag for ownership tracking.
+
+  ##############################################################################
+  # Rule 7: Block overly permissive security groups - ingress 0.0.0.0/0
+  ##############################################################################
+  - code: CUSTOM_AWS_020
+    description: Security groups must not allow unrestricted ingress from 0.0.0.0/0
+    impact: Unrestricted ingress exposes resources to the entire internet
+    resolution: Restrict cidr_blocks to specific IP ranges instead of 0.0.0.0/0
+    requiredTypes:
+      - resource
+    requiredLabels:
+      - aws_security_group
+    severity: CRITICAL
+    matchSpec:
+      name: ingress
+      action: notContains
+      subMatch:
+        name: cidr_blocks
+        action: notContains
+        value: "0.0.0.0/0"
+    errorMessage: >
+      Security group allows unrestricted ingress from 0.0.0.0/0.
+      Restrict inbound rules to specific CIDR ranges.
+
+  ##############################################################################
+  # Rule 8: Block overly permissive security groups - all ports open
+  ##############################################################################
+  - code: CUSTOM_AWS_021
+    description: Security group rules must not open all ports (0-65535)
+    impact: Opening all ports dramatically increases the attack surface
+    resolution: Restrict port ranges to only the required ports
+    requiredTypes:
+      - resource
+    requiredLabels:
+      - aws_security_group_rule
+    severity: CRITICAL
+    matchSpec:
+      name: from_port
+      action: notEquals
+      value: 0
+      subMatch:
+        name: to_port
+        action: notEquals
+        value: 65535
+    errorMessage: >
+      Security group rule opens all ports (0-65535).
+      Only open the specific ports required by your application.
+
+  ##############################################################################
+  # Rule 9: Block overly permissive security groups - egress to all protocols
+  ##############################################################################
+  - code: CUSTOM_AWS_022
+    description: Security groups should not allow egress on all protocols to 0.0.0.0/0
+    impact: Unrestricted egress can allow data exfiltration
+    resolution: Restrict egress to only required protocols and destinations
+    requiredTypes:
+      - resource
+    requiredLabels:
+      - aws_security_group
+    severity: LOW
+    matchSpec:
+      name: egress
+      action: notContains
+      subMatch:
+        name: protocol
+        action: notEquals
+        value: "-1"
+    errorMessage: >
+      Security group allows egress on all protocols.
+      Consider restricting egress to required protocols and destinations.

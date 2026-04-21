@@ -1,0 +1,25 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: webapp-blueprint
+  description: Traditional EC2 web application with Auto Scaling Group, Application Load Balancer, and CPU-based target tracking
+  tags:
+    - terraform
+    - aws
+    - compute
+    - networking
+    - web
+    - autoscaling
+  annotations:
+    backstage.io/techdocs-ref: dir:.
+    github.com/project-slug: zzenonn/platform-engineering
+  links:
+    - url: https://github.com/zzenonn/platform-engineering/tree/main/catalog/webapp
+      title: Terraform Source
+      icon: code
+spec:
+  type: infrastructure-blueprint
+  lifecycle: production
+  owner: platform-team
+  system: platform-engineering
+  providesApis: []

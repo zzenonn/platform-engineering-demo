@@ -1,0 +1,20 @@
+apiVersion: backstage.io/v1alpha1
+kind: Location
+metadata:
+  name: platform-engineering-catalog
+  description: All platform engineering catalog entries
+spec:
+  targets:
+    # Infrastructure blueprint components
+    - ../catalog/bastion/catalog-info.yaml
+    - ../catalog/ecs/catalog-info.yaml
+    - ../catalog/ecs-fargate/catalog-info.yaml
+    - ../catalog/eks/catalog-info.yaml
+    - ../catalog/eks-auto/catalog-info.yaml
+    - ../catalog/elasticache/catalog-info.yaml
+    - ../catalog/webapp/catalog-info.yaml
+    # Scaffolder templates
+    - ./templates/provision-compute/template.yaml
+    - ./templates/provision-containers/template.yaml
+    - ./templates/provision-kubernetes/template.yaml
+    - ./templates/provision-caching/template.yaml

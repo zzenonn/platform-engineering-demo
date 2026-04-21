@@ -1,0 +1,99 @@
+services:
+  # ---------------------------------------------------------------------------
+  # Backstage Developer Portal
+  # ---------------------------------------------------------------------------
+  backstage:
+    build:
+      context: ./backstage
+      dockerfile: packages/backend/Dockerfile
+    container_name: backstage
+    ports:
+      - "3000:7007"
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-backstage}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+      BACKEND_BASE_URL: ${BACKEND_BASE_URL:-http://localhost:3000}
+      TF_STATE_BUCKET: ${TF_STATE_BUCKET:-}
+      TF_STATE_REGION: ${TF_STATE_REGION:-us-east-1}
+      TF_LOCK_TABLE: ${TF_LOCK_TABLE:-}
+      NODE_ENV: production
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - platform
+    volumes:
+      - backstage-workdir:/tmp/terraform-workspaces
+      - ./catalog:/app/catalog:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:7007/healthcheck').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # PostgreSQL - Backstage backend database
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:15-alpine
+    container_name: backstage-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-backstage}
+      POSTGRES_USER: ${POSTGRES_USER:-backstage}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - platform
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-backstage} -d ${POSTGRES_DB:-backstage}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # OPA - Open Policy Agent server for policy evaluation
+  # ---------------------------------------------------------------------------
+  opa:
+    image: openpolicyagent/opa:latest-static
+    container_name: backstage-opa
+    ports:
+      - "8181:8181"
+    command:
+      - run
+      - --server
+      - --addr=0.0.0.0:8181
+      - --log-level=${OPA_LOG_LEVEL:-info}
+      - /policies
+    volumes:
+      - ./policies/opa:/policies:ro
+    networks:
+      - platform
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "--quiet", "http://localhost:8181/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+    driver: local
+  backstage-workdir:
+    driver: local
+
+networks:
+  platform:
+    driver: bridge
+    name: platform-engineering

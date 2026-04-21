@@ -1,0 +1,125 @@
+# Reusable workflow: Terraform Apply
+# Triggered on merge to main. Runs plan, waits for manual approval via
+# GitHub environment protection rules, then applies.
+# Uses OIDC for AWS authentication (no static credentials).
+#
+# Reference: ADR-004 - GitHub Actions as primary CI/CD platform
+#
+# Prerequisites:
+#   Create a GitHub environment named "production" (or per-stage) with
+#   required reviewers enabled. This gates the apply step behind manual approval.
+
+name: Terraform Apply
+
+on:
+  workflow_call:
+    inputs:
+      working_directory:
+        description: "Path to the Terraform root module"
+        required: true
+        type: string
+      terraform_version:
+        description: "Terraform version to use"
+        required: false
+        type: string
+        default: "1.9.0"
+      aws_region:
+        description: "AWS region for provider configuration"
+        required: false
+        type: string
+        default: "us-east-1"
+      aws_role_arn:
+        description: "IAM role ARN to assume via OIDC"
+        required: true
+        type: string
+      environment:
+        description: "GitHub environment name for protection rules"
+        required: false
+        type: string
+        default: "production"
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  terraform-plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_directory }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ inputs.aws_role_arn }}
+          aws-region: ${{ inputs.aws_region }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ inputs.terraform_version }}
+
+      - name: Terraform Init
+        run: terraform init -input=false
+
+      - name: Terraform Plan
+        run: terraform plan -input=false -no-color -out=tfplan
+
+      - name: Upload Plan Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-${{ github.run_id }}
+          path: ${{ inputs.working_directory }}/tfplan
+          retention-days: 1
+
+  terraform-apply:
+    name: Apply
+    needs: terraform-plan
+    runs-on: ubuntu-latest
+    # Environment protection rules enforce manual approval before this job runs.
+    environment: ${{ inputs.environment }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_directory }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ inputs.aws_role_arn }}
+          aws-region: ${{ inputs.aws_region }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ inputs.terraform_version }}
+
+      - name: Terraform Init
+        run: terraform init -input=false
+
+      - name: Download Plan Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: tfplan-${{ github.run_id }}
+          path: ${{ inputs.working_directory }}
+
+      - name: Terraform Apply
+        id: apply
+        run: terraform apply -auto-approve -input=false tfplan
+
+      - name: Post Apply Output
+        if: always()
+        run: |
+          echo "### Terraform Apply Result" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Working directory:** \`${{ inputs.working_directory }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "**Status:** \`${{ steps.apply.outcome }}\`" >> $GITHUB_STEP_SUMMARY

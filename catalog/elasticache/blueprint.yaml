@@ -1,0 +1,86 @@
+apiVersion: platform.engineering/v1
+kind: InfrastructureBlueprint
+metadata:
+  name: elasticache
+  version: "1.0.0"
+  description: "Redis caching with both single-node and cluster-mode replication group, VPC networking, and bastion host for access"
+  owner: platform-team
+  tags:
+    - caching
+    - database
+    - redis
+    - elasticache
+  category: caching
+spec:
+  provider: aws
+  terraform:
+    source: ./
+    requiredVersion: ">= 1.0"
+  inputs:
+    - name: project_name
+      type: string
+      description: "Project name for tagging purposes"
+      required: false
+      default: "Demo-Elasticache"
+    - name: region
+      type: string
+      description: "AWS region to deploy resources"
+      required: false
+      default: "ap-southeast-1"
+    - name: environment
+      type: string
+      description: "Environment name for tagging purposes"
+      required: false
+      default: "Dev"
+    - name: db_port
+      type: number
+      description: "Port of the database being used"
+      required: false
+      default: 6379
+    - name: profile
+      type: string
+      description: "AWS profile to use"
+      required: false
+      default: "default"
+    - name: networks
+      type: map
+      description: "All information regarding network configuration including CIDR block, subnet counts, CIDR bits, and NAT gateway count"
+      required: false
+      default:
+        cidr_block: "10.0.0.0/16"
+        public_subnets: 3
+        private_subnets: 3
+        db_subnets: 3
+        private_cidr_bits: 8
+        public_cidr_bits: 9
+        db_cidr_bits: 8
+        nat_gateways: 3
+    - name: cache_node_type
+      type: string
+      description: "ElastiCache node type"
+      required: false
+      default: "cache.t3.micro"
+    - name: num_node_groups
+      type: number
+      description: "Number of node groups (shards) for cluster mode Redis"
+      required: false
+      default: 2
+    - name: replicas_per_node_group
+      type: number
+      description: "Number of replica nodes per node group for cluster mode Redis"
+      required: false
+      default: 1
+  outputs:
+    - name: bastion_instance_id
+      description: "The instance ID of the bastion host for Redis access"
+    - name: redis_single_node_endpoint
+      description: "The endpoint address of the single-node Redis cluster"
+    - name: redis_cluster_mode_configuration_endpoint
+      description: "The configuration endpoint address of the cluster-mode Redis replication group"
+  dependencies:
+    - "modules/infrastructure/network (local)"
+    - "modules/infrastructure/instances (local)"
+    - "Bastion host for secure Redis access"
+  estimatedCost:
+    monthly: "$30-300"
+    note: "Varies by node type and cluster configuration. cache.t3.micro is ~$12/month per node. Cluster mode with 2 shards and 1 replica = 4 nodes minimum."

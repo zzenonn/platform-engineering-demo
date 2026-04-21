@@ -1,0 +1,25 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: bastion-blueprint
+  description: Bastion host environment with full VPC networking, public/private/DB subnets, NAT gateways, and security groups
+  tags:
+    - terraform
+    - aws
+    - compute
+    - networking
+    - bastion
+    - vpc
+  annotations:
+    backstage.io/techdocs-ref: dir:.
+    github.com/project-slug: zzenonn/platform-engineering
+  links:
+    - url: https://github.com/zzenonn/platform-engineering/tree/main/catalog/bastion
+      title: Terraform Source
+      icon: code
+spec:
+  type: infrastructure-blueprint
+  lifecycle: production
+  owner: platform-team
+  system: platform-engineering
+  providesApis: []

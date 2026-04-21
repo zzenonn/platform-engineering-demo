@@ -1,0 +1,95 @@
+# Workflow: Blueprint Validation
+# Runs on PRs that modify catalog/ files. Uses a matrix strategy to validate
+# all 7 blueprints in parallel: fmt, validate, checkov, tfsec, and OPA policy.
+#
+# Reference: ADR-004 - GitHub Actions as primary CI/CD platform
+
+name: Validate Blueprints
+
+on:
+  pull_request:
+    paths:
+      - "catalog/**"
+
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: write
+
+jobs:
+  validate:
+    name: Validate ${{ matrix.blueprint }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        blueprint:
+          - bastion
+          - ecs
+          - ecs-fargate
+          - eks
+          - eks-auto
+          - elasticache
+          - webapp
+    defaults:
+      run:
+        working-directory: catalog/${{ matrix.blueprint }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.0"
+
+      - name: Terraform Format Check
+        id: fmt
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Init
+        run: terraform init -backend=false -input=false
+
+      - name: Terraform Validate
+        run: terraform validate -no-color
+
+      - name: Checkov Scan
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: catalog/${{ matrix.blueprint }}
+          framework: terraform
+          output_format: cli
+          soft_fail: true
+          quiet: true
+
+      - name: TFSec Scan
+        uses: aquasecurity/tfsec-action@v1
+        with:
+          working_directory: catalog/${{ matrix.blueprint }}
+          soft_fail: true
+
+      - name: Setup OPA
+        uses: open-policy-agent/setup-opa@v2
+        with:
+          version: latest
+
+      - name: Evaluate OPA Policies
+        run: |
+          # Generate Terraform plan JSON for OPA evaluation
+          terraform plan -input=false -out=tfplan.binary 2>/dev/null || true
+          if [ -f tfplan.binary ]; then
+            terraform show -json tfplan.binary > tfplan.json
+            # Run OPA against platform policies
+            if [ -d "../../policies/opa" ]; then
+              opa eval \
+                --data ../../policies/opa/ \
+                --input tfplan.json \
+                "data.terraform.deny" \
+                --format pretty
+            else
+              echo "No OPA policies found at policies/opa/, skipping."
+            fi
+          else
+            echo "No plan generated (expected for blueprints without provider config), skipping OPA."
+          fi

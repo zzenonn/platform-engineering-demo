@@ -1,0 +1,38 @@
+# CodeBuild Buildspec: Terraform Apply
+# Used by the Deploy stage of the CodePipeline, after manual approval.
+#
+# Environment variables (set in CodeBuild project):
+#   TF_VERSION  - Terraform version to install
+#   WORKING_DIR - Path to the Terraform root module
+
+version: 0.2
+
+env:
+  variables:
+    TF_INPUT: "false"
+    TF_IN_AUTOMATION: "true"
+
+phases:
+  install:
+    commands:
+      - echo "Installing Terraform ${TF_VERSION}..."
+      - curl -fsSL "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_linux_amd64.zip" -o terraform.zip
+      - unzip -o terraform.zip -d /usr/local/bin/
+      - terraform --version
+
+  pre_build:
+    commands:
+      - echo "Entering working directory ${WORKING_DIR}"
+      - cd "${WORKING_DIR}"
+      - echo "Running terraform init..."
+      - terraform init -input=false
+
+  build:
+    commands:
+      - cd "${WORKING_DIR}"
+      - echo "Running terraform apply..."
+      - terraform apply -auto-approve -input=false
+
+  post_build:
+    commands:
+      - echo "Apply complete."
