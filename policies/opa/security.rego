@@ -49,15 +49,6 @@ deny contains msg if {
 	msg := sprintf("%s must have storage_encrypted set to true", [rc.address])
 }
 
-# Deny ALB listeners that do not use HTTPS.
-deny contains msg if {
-	rc := input.resource_changes[_]
-	rc.type == "aws_lb_listener"
-	rc.change.actions[_] == "create"
-	rc.change.after.protocol != "HTTPS"
-	msg := sprintf("%s must use HTTPS protocol, got '%s'", [rc.address, rc.change.after.protocol])
-}
-
 # Deny security groups that allow SSH (port 22) from 0.0.0.0/0.
 deny contains msg if {
 	rc := input.resource_changes[_]

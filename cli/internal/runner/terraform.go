@@ -4,9 +4,15 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
+
+func writeFile(dir, name string, data []byte) error {
+	return os.WriteFile(filepath.Join(dir, name), data, 0644)
+}
 
 // TerraformInit runs terraform init with the given backend configuration.
 func TerraformInit(ctx context.Context, workDir string, backend map[string]string) error {
@@ -45,6 +51,27 @@ func TerraformPlan(ctx context.Context, workDir string, vars map[string]string) 
 		return "", fmt.Errorf("terraform plan: %w\n%s", err, stderr.String())
 	}
 	return stdout.String(), nil
+}
+
+// TerraformShowJSON converts a plan file to JSON for policy evaluation.
+func TerraformShowJSON(ctx context.Context, workDir, planFile string) (string, error) {
+	jsonPath := planFile + ".json"
+	cmd := exec.CommandContext(ctx, "terraform", "show", "-json", planFile)
+	cmd.Dir = workDir
+
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("terraform show -json: %w\n%s", err, stderr.String())
+	}
+
+	// Write JSON to file for OPA to read
+	if err := writeFile(workDir, jsonPath, stdout.Bytes()); err != nil {
+		return "", fmt.Errorf("writing plan JSON: %w", err)
+	}
+	return filepath.Join(workDir, jsonPath), nil
 }
 
 // TerraformApply runs terraform apply on an existing plan file.

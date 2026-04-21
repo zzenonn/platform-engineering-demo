@@ -24,13 +24,42 @@ type opaResult struct {
 	} `json:"result"`
 }
 
-// OPAEval runs opa eval against the target path using the given policy path.
-func OPAEval(ctx context.Context, targetPath, policyPath string) ([]PolicyViolation, error) {
+// OPA policy packages to evaluate.
+var opaPolicies = []struct {
+	query    string
+	ruleName string
+}{
+	{"data.platform.tagging.deny", "tagging"},
+	{"data.platform.security.deny", "security"},
+	{"data.platform.compute.deny", "compute"},
+	{"data.platform.networking.deny", "networking"},
+}
+
+// OPAEval runs all OPA policy packages against the given input file.
+func OPAEval(ctx context.Context, inputPath, policyPath string) ([]PolicyViolation, error) {
+	var all []PolicyViolation
+	for _, p := range opaPolicies {
+		violations, err := opaEvalQuery(ctx, inputPath, policyPath, p.query, p.ruleName)
+		if err != nil {
+			return nil, fmt.Errorf("evaluating %s: %w", p.ruleName, err)
+		}
+		all = append(all, violations...)
+	}
+	return all, nil
+}
+
+// OPAEvalPlanJSON evaluates OPA policies against a Terraform plan JSON file.
+// Returns violations and whether the plan should be blocked.
+func OPAEvalPlanJSON(ctx context.Context, planJSONPath, policyPath string) ([]PolicyViolation, error) {
+	return OPAEval(ctx, planJSONPath, policyPath)
+}
+
+func opaEvalQuery(ctx context.Context, inputPath, policyPath, query, ruleName string) ([]PolicyViolation, error) {
 	cmd := exec.CommandContext(ctx, "opa", "eval",
 		"--data", policyPath,
-		"--input", targetPath,
+		"--input", inputPath,
 		"--format", "json",
-		"data.platform.deny",
+		query,
 	)
 
 	var stdout, stderr bytes.Buffer
@@ -38,7 +67,7 @@ func OPAEval(ctx context.Context, targetPath, policyPath string) ([]PolicyViolat
 	cmd.Stderr = &stderr
 
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("opa eval: %w\n%s", err, stderr.String())
+		return nil, fmt.Errorf("opa eval %s: %w\n%s", query, err, stderr.String())
 	}
 
 	var result opaResult
@@ -55,10 +84,10 @@ func OPAEval(ctx context.Context, targetPath, policyPath string) ([]PolicyViolat
 			}
 			for _, msg := range msgs {
 				violations = append(violations, PolicyViolation{
-					Rule:     "opa-deny",
+					Rule:     ruleName,
 					Severity: "HIGH",
 					Message:  msg,
-					File:     targetPath,
+					File:     inputPath,
 				})
 			}
 		}

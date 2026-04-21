@@ -90,6 +90,27 @@ func runProvision(cmd *cobra.Command, args []string) error {
 	}
 	fmt.Println(planOutput)
 
+	// OPA policy gate: evaluate plan against policies before allowing apply.
+	if cfg.Policies.OPAPath != "" {
+		fmt.Println("Evaluating OPA policies against plan...")
+		planJSONPath, err := runner.TerraformShowJSON(ctx, workDir, "tfplan")
+		if err != nil {
+			return fmt.Errorf("generating plan JSON: %w", err)
+		}
+		violations, err := runner.OPAEvalPlanJSON(ctx, planJSONPath, cfg.Policies.OPAPath)
+		if err != nil {
+			return fmt.Errorf("OPA evaluation: %w", err)
+		}
+		if len(violations) > 0 {
+			fmt.Fprintf(os.Stderr, "\nOPA policy check FAILED (%d violation(s)):\n", len(violations))
+			for _, v := range violations {
+				fmt.Fprintf(os.Stderr, "  [%s] %s\n", v.Rule, v.Message)
+			}
+			return fmt.Errorf("provisioning blocked by OPA policies")
+		}
+		fmt.Println("OPA policy check passed.")
+	}
+
 	planOnly, _ := cmd.Flags().GetBool("plan-only")
 	if planOnly {
 		fmt.Println("Plan-only mode: stopping before apply.")
