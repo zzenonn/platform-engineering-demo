@@ -34,9 +34,23 @@ variable "codepipeline_role_arn" {
 }
 
 variable "pipeline_module_source" {
-  description = "Path/source of the workload-pipeline Terraform module the provisioner applies"
+  description = "Local path to the workload-pipeline Terraform module (bundled to S3 for the factory)"
   type        = string
-  default     = "/opt/workload-pipeline"
+}
+
+variable "catalog_source" {
+  description = "Local path to the blueprint catalog dir (bundled to S3; factory seeds workload repos from catalog/<blueprint>)"
+  type        = string
+}
+
+variable "modules_source" {
+  description = "Local path to the vendored infrastructure modules dir (bundled to S3; blueprints reference ../../modules)"
+  type        = string
+}
+
+variable "region" {
+  description = "AWS region (for CodeCommit git-remote-codecommit + workload repo ARNs)"
+  type        = string
 }
 
 variable "codebuild_image" {

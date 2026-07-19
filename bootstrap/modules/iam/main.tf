@@ -180,6 +180,20 @@ data "aws_iam_policy_document" "provisioner" {
     ]
     resources = ["${local.arn_prefix}:iam::${var.platform_account_id}:role/platform-*"]
   }
+  # Create, seed, and delete the per-workload CodeCommit repo (RM-013/014). The factory
+  # creates the repo, pushes the blueprint Terraform into it, and deletes it on teardown.
+  statement {
+    sid    = "ManageWorkloadRepos"
+    effect = "Allow"
+    actions = [
+      "codecommit:CreateRepository", "codecommit:DeleteRepository", "codecommit:GetRepository",
+      "codecommit:TagResource",
+      "codecommit:GitPush", "codecommit:GitPull",
+      "codecommit:CreateBranch", "codecommit:GetBranch", "codecommit:CreateCommit", "codecommit:GetCommit",
+      "codecommit:PutFile", "codecommit:DeleteFile", "codecommit:GetFile",
+    ]
+    resources = ["${local.arn_prefix}:codecommit:${var.region}:${var.platform_account_id}:*"]
+  }
 }
 
 resource "aws_iam_role_policy" "provisioner" {

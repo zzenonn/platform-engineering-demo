@@ -1,5 +1,6 @@
 {
   "workload": "${{ values.workload }}",
+  "action": "provision",
   "blueprint": "${{ values.blueprint }}",
   "repository_name": "${{ values.workload }}",
   "account": "${{ values.account }}",

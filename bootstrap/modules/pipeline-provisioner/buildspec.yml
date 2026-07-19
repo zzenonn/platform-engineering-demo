@@ -1,35 +1,140 @@
 version: 0.2
 
-# Pipeline factory build. The source artifact is the requests repo, which contains
-# one spec file per requested workload under requests/<workload>.json:
-#   { "workload": "...", "repository_name": "...", "account": "<id>", "region": "..." }
-# The target deploy role is derived from the account by convention (D7/C6):
-#   arn:aws:iam::<account>:role/platform-deploy
-# For each spec, terraform-apply the workload-pipeline module (state key
-# pipelines/<workload>) to create that workload's pipeline. Idempotent: re-applying
-# an existing spec is a no-op.
+# Pipeline factory build. The source artifact is the requests repo, holding one
+# spec per requested workload:
+#   requests/<workload>.json          provision:
+#     { workload, action:"provision", blueprint, repository_name, account, region,
+#       tfvars: { project_name, environment, region, owner, cost_center } }
+#   requests/<workload>.destroy.json   deprovision:
+#     { workload, action:"destroy", account, region }
+#
+# Routing is strictly on .action (default "provision" if absent). The target deploy
+# role is derived from the account id (platform-deploy convention, D7/C6).
+#
+# PROVISION: create + seed the workload CodeCommit repo (blueprint TF + vendored
+# modules + generated backend.tf + terraform.tfvars.json), then terraform-apply the
+# workload-pipeline module so the workload gets its own governed pipeline.
+# DESTROY (factory-driven, RM-016): terraform destroy the workload infra, destroy its
+# pipeline stack, delete its repo, and remove the spec files so it does not re-run.
+
+env:
+  git-credential-helper: yes
 
 phases:
   install:
     commands:
       - terraform version
       - command -v jq >/dev/null || (yum install -y jq || apt-get install -y jq || true)
+      - command -v git >/dev/null || (yum install -y git || apt-get install -y git || true)
+      # Fetch + unpack the bundled sources (workload-pipeline module, catalog, modules).
+      - mkdir -p /tmp/bundles
+      - aws s3 cp "$PIPELINE_MODULE_BUNDLE" /tmp/bundles/wp.zip && (cd /tmp/bundles && unzip -oq wp.zip -d workload-pipeline)
+      - aws s3 cp "$CATALOG_BUNDLE" /tmp/bundles/catalog.zip && (cd /tmp/bundles && unzip -oq catalog.zip -d catalog)
+      - aws s3 cp "$MODULES_BUNDLE" /tmp/bundles/modules.zip && (cd /tmp/bundles && unzip -oq modules.zip -d modules)
+      # CodeCommit HTTPS(GRC) helper so we can push the seeded tree with the build role.
+      - git config --global credential.helper '!aws codecommit credential-helper $@'
+      - git config --global credential.UseHttpPath true
+      - git config --global user.name "platform-factory"
+      - git config --global user.email "platform-engineering@example.com"
   build:
     commands:
       - |
         set -e
         shopt -s nullglob 2>/dev/null || true
         SPECS=$(find requests -name '*.json' 2>/dev/null || true)
-        if [ -z "$SPECS" ]; then echo "No workload specs found under requests/; nothing to do."; exit 0; fi
+        if [ -z "$SPECS" ]; then echo "No specs under requests/; nothing to do."; exit 0; fi
+
+        # Process destroy specs first, and record which workloads are being torn down
+        # so a lingering provision spec for the same workload is NOT re-applied in the
+        # same run (a *.destroy.json wins over its *.json).
+        rm -f /tmp/destroying; : > /tmp/destroying
+        for spec in $(printf '%s\n' $SPECS | grep '\.destroy\.json$' || true); do
+          printf '%s ' "$(jq -r '.workload' "$spec")" >> /tmp/destroying
+        done
+        DESTROYING=$(cat /tmp/destroying)
+        SPECS=$(printf '%s\n' $SPECS | grep '\.destroy\.json$'; printf '%s\n' $SPECS | grep -v '\.destroy\.json$')
+
         for spec in $SPECS; do
           echo "== Processing spec: $spec =="
+          ACTION=$(jq -r '.action // "provision"' "$spec")
           WORKLOAD=$(jq -r '.workload' "$spec")
-          REPOSITORY_NAME=$(jq -r '.repository_name' "$spec")
-          # Derive the target deploy role from the account id (platform-deploy convention).
+          # Skip a provision spec whose workload has a pending destroy this run.
+          if [ "$ACTION" != "destroy" ] && printf ' %s ' "$DESTROYING" | grep -q " $WORKLOAD "; then
+            echo "Skipping provision of $WORKLOAD (a destroy request is pending)."; continue
+          fi
           ACCOUNT=$(jq -r '.account' "$spec")
+          REGION=$(jq -r '.region // env.REGION' "$spec")
           TARGET_ROLE_ARN="arn:aws:iam::${ACCOUNT}:role/platform-deploy"
-          rm -rf ./wp && cp -r "$PIPELINE_MODULE_SOURCE" ./wp && cd ./wp
-          terraform init -input=false -backend-config="bucket=$STATE_BUCKET" -backend-config="key=pipelines/$WORKLOAD/terraform.tfstate"
-          terraform apply -input=false -auto-approve -var="workload_name=$WORKLOAD" -var="repository_name=$REPOSITORY_NAME" -var="target_role_arn=$TARGET_ROLE_ARN" -var="state_bucket=$STATE_BUCKET" -var="artifact_bucket=$ARTIFACT_BUCKET" -var="policy_bucket=$POLICY_BUCKET" -var="codebuild_role_arn=$CODEBUILD_ROLE_ARN" -var="codepipeline_role_arn=$CODEPIPELINE_ROLE_ARN"
-          cd ..
+
+          if [ "$ACTION" = "destroy" ]; then
+            echo "== DESTROY $WORKLOAD =="
+            # 1. Destroy the workload infra. The workload repo already holds the full
+            #    seeded tree (blueprint + modules + backend stub), so clone it and
+            #    terraform destroy there against the workload state key.
+            rm -rf ./infra
+            if git clone "https://git-codecommit.$REGION.amazonaws.com/v1/repos/$WORKLOAD" ./infra 2>/dev/null && [ -f ./infra/backend.tf ]; then
+              (cd ./infra \
+                && terraform init -input=false -backend-config="bucket=$STATE_BUCKET" -backend-config="key=workloads/$WORKLOAD/terraform.tfstate" -backend-config="region=$REGION" \
+                && terraform destroy -input=false -auto-approve || echo "workload infra destroy skipped/failed")
+            else
+              echo "Workload repo $WORKLOAD not found or not seeded; skipping infra destroy."
+            fi
+            # 2. Destroy the workload's pipeline stack (platform account).
+            rm -rf ./wp && cp -r /tmp/bundles/workload-pipeline ./wp
+            (cd ./wp \
+              && terraform init -input=false -backend-config="bucket=$STATE_BUCKET" -backend-config="key=pipelines/$WORKLOAD/terraform.tfstate" -backend-config="region=$REGION" \
+              && terraform destroy -input=false -auto-approve \
+                   -var="workload_name=$WORKLOAD" -var="repository_name=$WORKLOAD" -var="target_role_arn=$TARGET_ROLE_ARN" \
+                   -var="state_bucket=$STATE_BUCKET" -var="artifact_bucket=$ARTIFACT_BUCKET" -var="policy_bucket=$POLICY_BUCKET" \
+                   -var="codebuild_role_arn=$CODEBUILD_ROLE_ARN" -var="codepipeline_role_arn=$CODEPIPELINE_ROLE_ARN" \
+              || echo "pipeline stack destroy skipped/absent")
+            # 3. Delete the workload CodeCommit repo.
+            aws codecommit delete-repository --repository-name "$WORKLOAD" --region "$REGION" || true
+            # 4. Remove the spec files from the requests repo so this does not re-run,
+            #    and so Backstage (which watches the repo) drops the catalog entity.
+            rm -rf ./reqrepo && git clone "https://git-codecommit.$REGION.amazonaws.com/v1/repos/$REQUESTS_REPO" ./reqrepo
+            (cd ./reqrepo \
+              && rm -f "requests/$WORKLOAD.json" "requests/$WORKLOAD.destroy.json" \
+              && git add -A \
+              && (git commit -m "factory: teardown $WORKLOAD" && git push origin main || echo "nothing to commit"))
+            continue
+          fi
+
+          echo "== PROVISION $WORKLOAD =="
+          BLUEPRINT=$(jq -r '.blueprint' "$spec")
+          REPOSITORY_NAME=$(jq -r '.repository_name' "$spec")
+
+          # 1. Assemble the workload source tree from the bundled blueprint + modules.
+          rm -rf ./seed && cp -r "/tmp/bundles/catalog/$BLUEPRINT" ./seed
+          cp -r /tmp/bundles/modules ./seed/modules
+          # Blueprints reference ../../modules; rewrite to the local ./modules copy.
+          (cd ./seed && sed -i 's#\.\./\.\./modules#./modules#g' *.tf)
+          # Inject an S3 backend stub (bucket/key supplied at the workload pipeline's init).
+          printf 'terraform {\n  backend "s3" {}\n}\n' > ./seed/backend.tf
+          # Write tfvars from the spec (owner/cost_center/environment feed the required tags).
+          jq '.tfvars' "$spec" > ./seed/terraform.tfvars.json
+          # Drop dev-only files that must not ship in the workload repo.
+          rm -rf ./seed/.terraform ./seed/.terraform.lock.hcl ./seed/*.tfstate*
+
+          # 2. Create the workload repo if absent, then push the seeded tree.
+          aws codecommit get-repository --repository-name "$REPOSITORY_NAME" --region "$REGION" >/dev/null 2>&1 \
+            || aws codecommit create-repository --repository-name "$REPOSITORY_NAME" \
+                 --repository-description "Workload $WORKLOAD ($BLUEPRINT), managed by platform-engineering" \
+                 --tags managed-by=platform-engineering,workload=$WORKLOAD --region "$REGION"
+          rm -rf ./push && git clone "https://git-codecommit.$REGION.amazonaws.com/v1/repos/$REPOSITORY_NAME" ./push || (mkdir -p ./push && cd ./push && git init -b main && git remote add origin "https://git-codecommit.$REGION.amazonaws.com/v1/repos/$REPOSITORY_NAME")
+          rm -rf ./push/*.tf ./push/modules ./push/terraform.tfvars.json ./push/backend.tf 2>/dev/null || true
+          cp -r ./seed/. ./push/
+          (cd ./push \
+            && git add -A \
+            && (git commit -m "factory: seed $WORKLOAD from blueprint $BLUEPRINT" && git branch -M main && git push -u origin main || echo "no changes to push"))
+
+          # 3. Terraform-apply the workload-pipeline module so the workload's own
+          #    governed pipeline exists (Source stage now finds the seeded repo).
+          rm -rf ./wp && cp -r /tmp/bundles/workload-pipeline ./wp
+          (cd ./wp \
+            && terraform init -input=false -backend-config="bucket=$STATE_BUCKET" -backend-config="key=pipelines/$WORKLOAD/terraform.tfstate" -backend-config="region=$REGION" \
+            && terraform apply -input=false -auto-approve \
+                 -var="workload_name=$WORKLOAD" -var="repository_name=$REPOSITORY_NAME" -var="target_role_arn=$TARGET_ROLE_ARN" \
+                 -var="state_bucket=$STATE_BUCKET" -var="artifact_bucket=$ARTIFACT_BUCKET" -var="policy_bucket=$POLICY_BUCKET" \
+                 -var="codebuild_role_arn=$CODEBUILD_ROLE_ARN" -var="codepipeline_role_arn=$CODEPIPELINE_ROLE_ARN")
         done

@@ -23,9 +23,12 @@ locals {
     "project"     = var.project_name
   }
 
-  # Repo-relative path to the OPA policies and the workload-pipeline module.
+  # Repo-relative paths bundled into the factory (policies, the workload-pipeline
+  # module, the blueprint catalog, and the vendored infra modules).
   policy_dir             = "${path.module}/../policies/opa"
   pipeline_module_source = "${path.module}/modules/workload-pipeline"
+  catalog_source         = "${path.module}/../catalog"
+  modules_source         = "${path.module}/../modules"
 }
 
 # --- Networking (shared with U5 Backstage hosting) ---------------------------
@@ -82,6 +85,9 @@ module "pipeline_provisioner" {
   codebuild_role_arn     = module.iam.codebuild_role_arn
   codepipeline_role_arn  = module.iam.codepipeline_role_arn
   pipeline_module_source = local.pipeline_module_source
+  catalog_source         = local.catalog_source
+  modules_source         = local.modules_source
+  region                 = var.region
   tags                   = local.common_tags
 }
 

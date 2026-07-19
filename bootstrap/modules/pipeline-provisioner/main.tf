@@ -9,6 +9,63 @@
 # NOTE: this IS a pipeline (accurate name: "pipeline factory"), sourced from the
 # requests repo. It is created once by the L0 bootstrap terraform apply.
 
+data "aws_caller_identity" "current" {}
+
+# --- Source bundles: the factory build has none of the repo's files on disk, so
+# the workload-pipeline module, the blueprint catalog, and the vendored modules are
+# zipped here and uploaded to the artifact bucket. The factory fetches + unzips them
+# at build time (RM-013). `.terraform` dirs are excluded so bundles stay clean.
+locals {
+  # Never bundle local Terraform working dirs / lockfiles / state (provider binaries
+  # bloat the zip and leak the operator's machine state into workload repos).
+  bundle_excludes = [
+    "**/.terraform/**", "**/.terraform", "**/.terraform.lock.hcl",
+    "**/*.tfstate", "**/*.tfstate.*",
+  ]
+}
+
+data "archive_file" "pipeline_module" {
+  type        = "zip"
+  source_dir  = var.pipeline_module_source
+  output_path = "${path.module}/.bundles/workload-pipeline.zip"
+  excludes    = local.bundle_excludes
+}
+
+data "archive_file" "catalog" {
+  type        = "zip"
+  source_dir  = var.catalog_source
+  output_path = "${path.module}/.bundles/catalog.zip"
+  excludes    = local.bundle_excludes
+}
+
+data "archive_file" "modules" {
+  type        = "zip"
+  source_dir  = var.modules_source
+  output_path = "${path.module}/.bundles/modules.zip"
+  excludes    = local.bundle_excludes
+}
+
+resource "aws_s3_object" "pipeline_module" {
+  bucket = var.artifact_bucket
+  key    = "factory/workload-pipeline.zip"
+  source = data.archive_file.pipeline_module.output_path
+  etag   = data.archive_file.pipeline_module.output_md5
+}
+
+resource "aws_s3_object" "catalog" {
+  bucket = var.artifact_bucket
+  key    = "factory/catalog.zip"
+  source = data.archive_file.catalog.output_path
+  etag   = data.archive_file.catalog.output_md5
+}
+
+resource "aws_s3_object" "modules" {
+  bucket = var.artifact_bucket
+  key    = "factory/modules.zip"
+  source = data.archive_file.modules.output_path
+  etag   = data.archive_file.modules.output_md5
+}
+
 # --- Requests repo: Backstage commits workload specs here --------------------
 resource "aws_codecommit_repository" "requests" {
   repository_name = "${var.name}-provisioning-requests"
@@ -56,9 +113,30 @@ resource "aws_codebuild_project" "factory" {
       name  = "CODEPIPELINE_ROLE_ARN"
       value = var.codepipeline_role_arn
     }
+    # S3 bundle locations the factory fetches (see aws_s3_object.* above).
     environment_variable {
-      name  = "PIPELINE_MODULE_SOURCE"
-      value = var.pipeline_module_source
+      name  = "PIPELINE_MODULE_BUNDLE"
+      value = "s3://${var.artifact_bucket}/${aws_s3_object.pipeline_module.key}"
+    }
+    environment_variable {
+      name  = "CATALOG_BUNDLE"
+      value = "s3://${var.artifact_bucket}/${aws_s3_object.catalog.key}"
+    }
+    environment_variable {
+      name  = "MODULES_BUNDLE"
+      value = "s3://${var.artifact_bucket}/${aws_s3_object.modules.key}"
+    }
+    environment_variable {
+      name  = "REGION"
+      value = var.region
+    }
+    environment_variable {
+      name  = "REQUESTS_REPO"
+      value = aws_codecommit_repository.requests.repository_name
+    }
+    environment_variable {
+      name  = "PLATFORM_ACCOUNT_ID"
+      value = data.aws_caller_identity.current.account_id
     }
   }
 

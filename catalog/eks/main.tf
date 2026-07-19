@@ -1,6 +1,7 @@
 provider "aws" {
-  region  = var.region
-  profile = var.profile
+  # No profile: in the governed pipeline, credentials come from the assumed
+  # platform-deploy role via the environment (STS). A local profile would override that.
+  region = var.region
   default_tags {
     tags = merge(var.default_tags, local.common_tags)
   }
