@@ -39,11 +39,6 @@ spec:
       description: "Port of the database being used"
       required: false
       default: 5432
-    - name: profile
-      type: string
-      description: "AWS profile to use"
-      required: false
-      default: "default"
     - name: codestar_connection_arn
       type: string
       description: "ARN of Codestar connection"

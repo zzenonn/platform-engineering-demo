@@ -5,8 +5,9 @@ developer portal for the Platform Engineering IDP. It provides a web-based catal
 of infrastructure blueprints and scaffolder templates that allow developers to
 provision AWS infrastructure through guided forms.
 
-This deployment guide satisfies the requirements defined in **ADR-002** (Developer
-Portal Technology).
+Backstage was chosen as the portal because it is the de facto open-source developer
+portal, with a mature scaffolder and catalog. The rationale is explained for learners
+in `../docs/01-concepts.md`.
 
 ---
 
@@ -294,16 +295,14 @@ Parameter Store and injected as ECS task definition secrets:
     {
       "name": "POSTGRES_PASSWORD",
       "valueFrom": "arn:aws:secretsmanager:<region>:<account>:secret:backstage/db-password"
-    },
-    {
-      "name": "GITHUB_TOKEN",
-      "valueFrom": "arn:aws:secretsmanager:<region>:<account>:secret:backstage/github-token"
     }
   ]
 }
 ```
 
-Non-sensitive values can be set as plain environment variables in the task
+The hosted task needs no static tokens for provisioning: it authenticates to AWS via
+its ECS task role and commits specs to CodeCommit. The only secret is the database
+password. Non-sensitive values are set as plain environment variables in the task
 definition.
 
 ---
@@ -401,5 +400,5 @@ Register the new template in:
 | `yarn install` fails                   | Ensure Node.js 18+ is installed; delete `.yarn/cache` and retry |
 | Database connection refused             | Verify PostgreSQL is running and env vars are correct   |
 | Catalog entities not appearing          | Check file paths in `app-config.yaml` are correct relative to `packages/backend` |
-| GitHub integration 401                  | Verify `GITHUB_TOKEN` has `repo` and `read:org` scopes |
+| `aws:codecommit:publish` access denied  | Ensure your `~/.aws` identity (local) or the task role (hosted) can push to the requests repo; run `aws sso login` locally |
 | TechDocs not rendering                  | Install `mkdocs` and `mkdocs-techdocs-core` for local generation |

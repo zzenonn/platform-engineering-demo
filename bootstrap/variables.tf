@@ -65,7 +65,7 @@ variable "target_accounts" {
   description = <<-EOT
     Map of deployable target accounts (account name -> account id) that workloads can be provisioned into.
     Convention (D7/C6): each target account has a `platform-deploy` role and a `platform-tfstate-<account_id>` state bucket.
-    For the demo this is a static map; the production path replaces it with AWS Config discovery (ADR-008).
+    For the demo this is a static map; the production path replaces it with AWS Config account discovery (see docs/01-concepts.md).
   EOT
   type        = map(string)
   default     = {}

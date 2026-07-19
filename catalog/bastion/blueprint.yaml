@@ -23,11 +23,6 @@ spec:
       description: "Project name for tagging purposes"
       required: false
       default: "Demo"
-    - name: profile
-      type: string
-      description: "AWS profile to use"
-      required: false
-      default: "default"
     - name: region
       type: string
       description: "AWS region to deploy resources"

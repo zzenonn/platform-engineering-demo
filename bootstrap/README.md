@@ -64,7 +64,7 @@ Terraform**. There is no GitHub and no ClickOps.
 3. **A multi-account landing zone** *(only if you provision into other accounts)*.
    Each target account is expected to have a `platform-deploy` IAM role and a
    `platform-tfstate-<account_id>` bucket (convention). For a single-account demo you
-   can point workloads at this same account. See ADR-008 in the private planning repo.
+   can point workloads at this same account. See `../docs/01-concepts.md` (account discovery).
 4. Tools: Terraform >= 1.0, AWS CLI v2.
 
 ## How to run it

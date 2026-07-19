@@ -29,12 +29,6 @@
       "maximum": 65535,
       "default": 5432
     },
-    "profile": {
-      "type": "string",
-      "description": "AWS profile to use",
-      "minLength": 1,
-      "default": "default"
-    },
     "codestar_connection_arn": {
       "type": "string",
       "description": "ARN of Codestar connection",

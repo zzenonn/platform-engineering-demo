@@ -27,8 +27,9 @@ auth:
 platform:
   region: ${AWS_REGION}
   requestsRepo: ${PLATFORM_REQUESTS_REPO}
-  # Static account list for the demo (name -> id). Production replaces this with the
-  # AWS Config catalog provider (aws-account Resource entities) per ADR-008.
+  # Static account list for the demo (name -> id). Production would replace this with
+  # an AWS Config catalog provider that discovers accounts as aws-account Resource
+  # entities. See docs/01-concepts.md (account discovery).
   accounts: []
 
 catalog:

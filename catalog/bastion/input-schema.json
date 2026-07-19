@@ -12,12 +12,6 @@
       "pattern": "^[A-Za-z][A-Za-z0-9-]*$",
       "default": "Demo"
     },
-    "profile": {
-      "type": "string",
-      "description": "AWS profile to use",
-      "minLength": 1,
-      "default": "default"
-    },
     "region": {
       "type": "string",
       "description": "AWS region to deploy resources",

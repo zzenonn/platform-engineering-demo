@@ -23,7 +23,6 @@ This Terraform template creates an EKS cluster running on EC2 instances or Farga
 | `project_name` | string | `"Demo"` | Project name for tagging purposes |
 | `environment` | string | `"Dev"` | Environment name for tagging purposes |
 | `region` | string | `"ap-southeast-1"` | AWS region to deploy resources |
-| `profile` | string | `"default"` | AWS profile to use |
 
 ### EKS Cluster Configuration
 | Variable | Type | Default | Description |

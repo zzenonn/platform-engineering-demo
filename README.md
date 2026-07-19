@@ -1,342 +1,212 @@
 # Platform Engineering IDP Demo
 
-A fully functional Internal Developer Platform (IDP) built on AWS, demonstrating
-how platform engineering teams can provide self-service infrastructure provisioning
-through a developer portal, policy guardrails, and CI/CD pipelines.
+A working Internal Developer Platform (IDP) on AWS. It shows how a platform team can
+give application developers **self-service infrastructure** through a portal, guarded
+by policy, delivered by pipelines, without anyone writing Terraform by hand or filing
+a ticket.
 
-This project accompanies a three-part blog series on building a platform
-engineering practice with AWS services.
+It is also a **learning artifact**: if you are new to platform engineering, start with
+the guided walkthrough in [`docs/`](docs/README.md), which explains the *why* before
+the *how* and doubles as a presenter script.
 
----
-
-## Architecture Overview
-
-The platform follows the five-layer IDP reference architecture. Both the Backstage
-portal and the CLI converge on the same governed provisioning pipeline — no local
-Terraform execution.
-
-```
- +-----------------------------------------------------------------------+
- |                    Layer 5: Developer Interface                       |
- |                                                                       |
- |   Backstage UI (backstage/)         Go CLI (cli/)                    |
- |   Browse catalog, fill forms        catalog list/describe/provision  |
- +------------------+----------------------------+-----------------------+
-                    |                            |
-                    v                            v
- +-----------------------------------------------------------------------+
- |                    Layer 4: Provisioning Pipeline                     |
- |                                                                       |
- |   GitHub Actions (triggered via GitHub API)                          |
- |   1. OIDC auth → assume AWS role                                     |
- |   2. terraform init (S3 backend with native file locking)            |
- |   3. terraform plan                                                  |
- |   4. terraform show -json → OPA eval ─── POLICY GATE                |
- |   5. approval (GitHub environment protection)                        |
- |   6. terraform apply                                                 |
- +-----------------------------------------------------------------------+
-                    |
- +------------------v----------------------------------------------------+
- |                   Layer 3: Policy & Governance                       |
- |                                                                       |
- |   OPA (Rego)    |    Checkov (CI advisory)  |  TFSec (CI advisory)  |
- |   (policies/)        (policies/checkov/)       (policies/tfsec/)    |
- |   Tagging, security, compute, networking guardrails                  |
- |   OPA is the runtime gate — Checkov/TFSec are CI-only advisories    |
- +-----------------------------------------------------------------------+
-                    |
- +------------------v----------------------------------------------------+
- |                Layer 2: Platform Core                                 |
- |                                                                       |
- |   Blueprint catalog (catalog/)      Pipeline templates (pipelines/)  |
- |   Scaffolder templates (backstage/templates/)                        |
- +-----------------------------------------------------------------------+
-                    |
- +------------------v----------------------------------------------------+
- |                Layer 1: Infrastructure Blueprints                     |
- |                                                                       |
- |   Terraform modules in catalog/                                       |
- |   bastion | ecs | ecs-fargate | eks | eks-auto | elasticache | webapp |
- +-----------------------------------------------------------------------+
-```
+Everything is **AWS-native** (CodeCommit, CodePipeline, CodeBuild) and **all Terraform**.
+There is no GitHub, no hand-run CLI, and no ClickOps.
 
 ---
 
-## Product Catalog
+## The 60-second mental model
 
-The platform ships with 7 infrastructure blueprints:
+An IDP lets a developer go from "I need a Kubernetes cluster" to a running,
+policy-compliant cluster through a **golden path**: an opinionated, governed route they
+can self-serve. The platform team stands the machinery up once; developers use the
+portal and never touch the plumbing.
 
-| Blueprint      | Description                                                          | Category   |
-|----------------|----------------------------------------------------------------------|------------|
-| `bastion`      | Bastion host with full VPC networking, subnets, NAT gateways         | networking |
-| `ecs`          | ECS on EC2 with CodeDeploy blue-green, ALB, auto-scaling             | containers |
-| `ecs-fargate`  | Serverless ECS Fargate with ALB, CodeDeploy blue-green               | containers |
-| `eks`          | Managed EKS with Karpenter auto-scaling, KMS, Fargate, IRSA         | kubernetes |
-| `eks-auto`     | EKS Auto Mode with native compute, ELB, block storage               | kubernetes |
-| `elasticache`  | Redis single-node and cluster-mode with VPC and bastion access       | caching    |
-| `webapp`       | EC2 web app with Auto Scaling Group, ALB, CPU target tracking        | compute    |
+```mermaid
+flowchart TD
+    Dev["Developer"] --> BS["Backstage portal"]
+    BS -->|"commits a spec file"| REQ["provisioning-requests repo (CodeCommit)"]
+    REQ -->|"commit auto-triggers"| FACT["Pipeline factory (CodePipeline)"]
+    FACT -->|"seeds repo + terraform apply"| WP["Workload pipeline (one per product)"]
+    WP --> PLAN["plan"] --> GATE["OPA policy gate"] --> APPROVE["manual approval"] --> APPLY["apply"] --> INFRA["AWS infrastructure"]
+```
+
+Backstage never runs Terraform and holds no build-trigger permission. It does exactly
+one thing: **commits a small spec file** to a requests repo. That commit triggers the
+**pipeline factory**, which creates the workload's own governed pipeline. That pipeline
+runs plan, the OPA policy gate, a manual approval, and apply.
+
+The full model (the "recursion levels" from bootstrap to workload infra, and where
+`terraform apply` runs at each) is in [`docs/02-recursion-levels.md`](docs/02-recursion-levels.md).
+
+---
+
+## The five-layer architecture, mapped to this repo
+
+```text
++-----------------------------------------------------------------------+
+| Layer 5: Developer Interface                                          |
+|   Backstage portal (backstage/): browse the catalog, fill a form      |
++-----------------------------------------------------------------------+
+                     |
++-----------------------------------------------------------------------+
+| Layer 4: Provisioning Pipeline (bootstrap/)                           |
+|   Pipeline factory + per-workload CodePipeline:                       |
+|   Source -> Plan -> OPA gate -> Manual approval -> Apply              |
+|   Cross-account apply via the assumed platform-deploy role            |
++-----------------------------------------------------------------------+
+                     |
++-----------------------------------------------------------------------+
+| Layer 3: Policy and Governance (policies/)                            |
+|   OPA (Rego) is the runtime gate (blocks apply).                      |
+|   Checkov and TFSec run as CI advisories (non-blocking).              |
++-----------------------------------------------------------------------+
+                     |
++-----------------------------------------------------------------------+
+| Layer 2: Platform Core                                                |
+|   Blueprint catalog (catalog/), scaffolder templates                  |
+|   (backstage/templates/), the workload-pipeline template (bootstrap/) |
++-----------------------------------------------------------------------+
+                     |
++-----------------------------------------------------------------------+
+| Layer 1: Infrastructure Blueprints                                    |
+|   Terraform in catalog/ + vendored modules in modules/                |
+|   bastion, ecs, ecs-fargate, eks, eks-auto, elasticache, webapp       |
++-----------------------------------------------------------------------+
+```
+
+---
+
+## Product catalog
+
+Seven blueprints ship in `catalog/`. Three are wired for self-service provisioning
+today; the rest are browse-only in the catalog until wired (see the extension guide).
+
+| Blueprint     | Description                                                   | Provisionable |
+|---------------|---------------------------------------------------------------|---------------|
+| `bastion`     | Bastion host with full VPC networking                         | Yes           |
+| `webapp`      | EC2 web app with Auto Scaling Group, ALB, CPU target tracking | Yes           |
+| `eks`         | Managed EKS with Karpenter, KMS, Fargate, IRSA                | Yes           |
+| `ecs`         | ECS on EC2 with CodeDeploy blue-green                         | Browse-only   |
+| `ecs-fargate` | Serverless ECS Fargate with ALB                               | Browse-only   |
+| `eks-auto`    | EKS Auto Mode                                                 | Browse-only   |
+| `elasticache` | Redis single-node and cluster-mode                            | Browse-only   |
+
+Wiring the remaining blueprints is a documented extension path (see
+[`docs/04-extending.md`](docs/04-extending.md)).
 
 ---
 
 ## Prerequisites
 
-| Tool        | Version | Purpose                                |
-|-------------|---------|----------------------------------------|
-| Terraform   | 1.5+    | Infrastructure provisioning            |
-| Docker      | 24+     | Local Backstage deployment             |
-| Go          | 1.22+   | Building the CLI                       |
-| Node.js     | 18+     | Backstage portal                       |
-| go-task     | 3+      | CLI build tasks                        |
-| AWS CLI     | 2.x     | AWS setup                              |
-| GitHub CLI  | 2.x     | Repo and secrets management            |
+| Tool      | Version | Purpose                                        |
+|-----------|---------|------------------------------------------------|
+| Terraform | 1.5+    | The whole platform + workloads are Terraform   |
+| AWS CLI   | 2.x     | Credentials, bootstrap helpers, teardown       |
+| Docker    | 24+     | Running Backstage locally (optional)           |
+
+You also need an AWS account you can deploy into, and an S3 bucket for Terraform state
+that you create out of band (the platform cannot store the state for the bucket that
+holds its own state). Full prerequisites, including the multi-account conventions, are
+in [`docs/03-walkthrough.md`](docs/03-walkthrough.md).
 
 ---
 
-## AWS Setup
+## Quick start
 
-The platform uses GitHub Actions with OIDC authentication — no static AWS keys.
+There are two ways to run the portal. Both drive the same remote AWS platform.
 
-### 1. Create the GitHub Actions OIDC provider
-
-```bash
-aws iam create-open-id-connect-provider \
-  --url "https://token.actions.githubusercontent.com" \
-  --client-id-list "sts.amazonaws.com" \
-  --thumbprint-list "6938fd4d98bab03faadb97b34396831e3780aea1"
-```
-
-### 2. Create the IAM role
-
-Create a trust policy file (`trust-policy.json`). Replace `<ACCOUNT_ID>` and `<GITHUB_ORG>/<REPO>` with your values:
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Effect": "Allow",
-      "Principal": {
-        "Federated": "arn:aws:iam::<ACCOUNT_ID>:oidc-provider/token.actions.githubusercontent.com"
-      },
-      "Action": "sts:AssumeRoleWithWebIdentity",
-      "Condition": {
-        "StringEquals": {
-          "token.actions.githubusercontent.com:aud": "sts.amazonaws.com"
-        },
-        "StringLike": {
-          "token.actions.githubusercontent.com:sub": "repo:<GITHUB_ORG>/<REPO>:*"
-        }
-      }
-    }
-  ]
-}
-```
+**Hosted (one step):** Backstage runs on AWS (ECS + RDS + ALB).
 
 ```bash
-aws iam create-role \
-  --role-name platform-engineering-github-actions \
-  --assume-role-policy-document file://trust-policy.json \
-  --description "IAM role for Platform Engineering GitHub Actions workflows"
-
-# Attach permissions (scope down for production use)
-aws iam attach-role-policy \
-  --role-name platform-engineering-github-actions \
-  --policy-arn arn:aws:iam::aws:policy/AdministratorAccess
+cd bootstrap
+export TF_VAR_deploy_backstage="true"
+# set the other inputs (see bootstrap/README.md), then:
+terraform init -backend-config="bucket=$TF_STATE_BUCKET" -backend-config="key=bootstrap/terraform.tfstate" -backend-config="region=$AWS_REGION"
+terraform apply
+# open the portal_url output
 ```
 
-### 3. Create the S3 state bucket
+**Local (two steps):** the platform runs on AWS, the portal runs on your laptop.
 
 ```bash
-BUCKET="platform-engineering-tfstate-$(aws sts get-caller-identity --query Account --output text)"
+cd bootstrap
+export TF_VAR_deploy_backstage="false"
+terraform init -backend-config="bucket=$TF_STATE_BUCKET" -backend-config="key=bootstrap/terraform.tfstate" -backend-config="region=$AWS_REGION"
+terraform apply
 
-aws s3api create-bucket --bucket "$BUCKET" --region us-east-1
-
-aws s3api put-bucket-versioning \
-  --bucket "$BUCKET" \
-  --versioning-configuration Status=Enabled
-
-aws s3api put-public-access-block \
-  --bucket "$BUCKET" \
-  --public-access-block-configuration \
-    BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
-```
-
-> **Note:** No DynamoDB table needed. Terraform's S3 backend supports native file locking via `use_lockfile = true` (DynamoDB-based locking is deprecated).
-
-### 4. Set GitHub secrets
-
-```bash
-ROLE_ARN="arn:aws:iam::$(aws sts get-caller-identity --query Account --output text):role/platform-engineering-github-actions"
-
-gh secret set AWS_ROLE_ARN --repo <owner>/<repo> --body "$ROLE_ARN"
-gh secret set TF_STATE_BUCKET --repo <owner>/<repo> --body "$BUCKET"
-```
-
-Only two secrets are needed. The AWS region is specified per-blueprint in Terraform (`var.region`), not as a GitHub secret.
-
-### 5. Create GitHub environment with approval gate
-
-```bash
-gh api repos/<owner>/<repo>/environments/production \
-  --method PUT \
-  --field 'wait_timer=0' \
-  --field 'reviewers[][type]=User' \
-  --field "reviewers[][id]=$(gh api user --jq '.id')"
-```
-
----
-
-## Quick Start
-
-### 1. Clone and configure
-
-```bash
-git clone https://github.com/zzenonn/platform-engineering-demo.git
-cd platform-engineering-demo
-
-cp .env.example .env
-# Edit .env and set POSTGRES_PASSWORD and GITHUB_TOKEN
-```
-
-### 2. Start the platform
-
-```bash
+cd ..
+cp .env.example .env    # set POSTGRES_PASSWORD, AWS_REGION, PLATFORM_REQUESTS_REPO
 docker compose up -d
 ```
 
-This starts:
-- **Backstage** portal on http://localhost:3000
-- **PostgreSQL** database on localhost:5432
-- **OPA** policy server on http://localhost:8181
-
-### 3. Access the Backstage portal
-
-Open http://localhost:3000. You will see:
-- The **Catalog** listing all 7 infrastructure blueprints
-- The **Create** page with scaffolder templates for provisioning
-
-### 4. Use the CLI
-
-```bash
-cd cli
-task build
-
-# List all available blueprints
-./platform catalog list --catalog-path ../catalog
-
-# Describe a specific blueprint
-./platform catalog describe eks --catalog-path ../catalog
-
-# Provision infrastructure (triggers GitHub Actions pipeline)
-./platform provision ecs-fargate \
-  --env dev \
-  --region us-east-1 \
-  --owner team-alpha \
-  --cost-center CC-100
-```
-
-### 5. Run policy scans
-
-```bash
-# From the project root
-make scan-all
-```
-
-A detailed, learner-oriented walkthrough (with the "recursion levels" model and the end-to-end demo script) is being authored as part of the docs unit and will live under `docs/`.
+See [`bootstrap/README.md`](bootstrap/README.md) for the platform inputs and
+[`backstage/README.md`](backstage/README.md) for the portal.
 
 ---
 
-## Directory Structure
+## Provisioning and teardown flow
 
+**Provision.** A developer fills a form in Backstage and submits. Backstage commits a
+spec (`requests/<workload>.json`) to the provisioning-requests repo. That commit triggers
+the pipeline factory, which **seeds the workload's own CodeCommit repo** with the
+blueprint Terraform and the developer's inputs, then creates the workload's pipeline.
+That pipeline runs plan, the OPA gate, a manual approval, and apply, in the target
+account via the assumed `platform-deploy` role.
+
+**Deprovision.** The "Deprovision" action commits a `<workload>.destroy.json`; the
+factory tears the workload down (destroy its infra, destroy its pipeline, delete its
+repo). For a full demo reset, `bootstrap/sweep.sh` destroys all workloads and then the
+platform, in the safe order. See [`docs/05-cost-and-teardown.md`](docs/05-cost-and-teardown.md).
+
+---
+
+## Policy and governance
+
+- **OPA (`policies/opa/`)** is the **runtime gate**. Each workload pipeline evaluates the
+  Terraform plan against tagging, security, compute, and networking policies and **blocks
+  apply** on any deny. Run the policy unit tests with `make test-opa`.
+- **Checkov and TFSec** run as **CI advisories** only; they surface issues but do not block.
+
+```bash
+make scan-all       # validate + opa tests + checkov + tfsec + opa eval
+make test-opa       # OPA policy unit tests
+make validate       # terraform fmt + validate
 ```
+
+---
+
+## Directory structure
+
+```text
 platform-engineering-demo/
-├── backstage/              Backstage developer portal (Node.js/TypeScript)
-│   ├── app-config.yaml     Application configuration
-│   ├── all-catalog.yaml    Aggregated catalog locations
-│   ├── templates/          Scaffolder templates for provisioning workflows
-│   └── packages/           Frontend and backend Backstage packages
-├── catalog/                Infrastructure blueprints (Terraform)
-│   ├── bastion/            Bastion host + VPC
-│   ├── ecs/                ECS on EC2
-│   ├── ecs-fargate/        ECS Fargate (serverless)
-│   ├── eks/                EKS with Karpenter
-│   ├── eks-auto/           EKS Auto Mode
-│   ├── elasticache/        Redis ElastiCache
-│   └── webapp/             EC2 Auto Scaling web app
-├── cli/                    Go CLI tool
-│   ├── cmd/                CLI commands (Cobra)
-│   ├── internal/           Business logic (catalog, config, output, runner)
-│   └── Taskfile.yaml       go-task build tasks
-├── docs/                   Documentation and demo walkthroughs
-├── pipelines/              CI/CD pipeline definitions
-│   ├── codepipeline/       AWS CodePipeline (alternative)
-│   └── github-actions/     GitHub Actions workflows (primary)
-├── policies/               Policy-as-code guardrails
-│   ├── opa/                OPA Rego policies (runtime gate)
-│   ├── checkov/            Checkov configuration (CI advisory)
-│   └── tfsec/              TFSec custom rules (CI advisory)
-├── docker-compose.yml      Local development orchestration
-├── .env.example            Environment variable reference
-└── Makefile                Policy scanning and validation targets
+  backstage/     Developer portal (Node.js/TypeScript): catalog + scaffolder templates
+  bootstrap/     The single terraform apply that stands up the platform
+    modules/     network, artifacts, opa-artifacts, iam, ecr,
+                 workload-pipeline (the golden-path template),
+                 pipeline-provisioner (the factory), backstage (hosted mode)
+    sweep.sh     Full-demo teardown (workloads then platform)
+  catalog/       Seven infrastructure blueprints (Terraform + Backstage metadata)
+  modules/       Vendored infrastructure modules the blueprints depend on
+  policies/      OPA (runtime gate), Checkov + TFSec (CI advisories)
+  docs/          Learner walkthrough, concepts, recursion model, extension guides
+  docker-compose.yml   Local portal (Backstage + PostgreSQL)
+  Makefile       Policy scanning and validation targets
 ```
 
 ---
 
-## Provisioning Flow
+## Learn more
 
-Both the portal and CLI trigger the same governed pipeline:
+The [`docs/`](docs/README.md) directory is the guided path:
 
-1. **Developer** fills a form (Backstage) or runs a command (CLI)
-2. A **GitHub repo** is created with the blueprint Terraform code, tfvars, and workflows
-3. A **GitHub Actions workflow** is dispatched automatically
-4. The workflow runs:
-   - **OIDC auth** — assumes the AWS IAM role (no static keys)
-   - **terraform init** — configures S3 backend with file locking
-   - **terraform plan** — generates the execution plan
-   - **OPA policy gate** — evaluates plan JSON against tagging, security, compute, and networking policies. **Blocks apply if any policy denies.**
-   - **Approval** — requires manual approval via GitHub environment protection
-   - **terraform apply** — provisions the infrastructure
-
----
-
-## Policy & Governance
-
-### OPA (Runtime Gate)
-
-OPA policies in `policies/opa/` are the **enforcement layer** — they evaluate Terraform plan JSON and block provisioning if violations are found:
-
-- **Tagging** (`tagging.rego`): Required tags — cost-center, environment, owner, managed-by
-- **Security** (`security.rego`): No public S3, encrypted EBS/RDS, no open SSH
-- **Compute** (`compute.rego`): Approved instance types and regions
-- **Networking** (`networking.rego`): VPC DNS, CIDR limits
-
-### Checkov & TFSec (CI Advisory)
-
-Checkov and TFSec run in CI/CD pipelines as advisory checks. They don't block provisioning — they flag issues on PRs for developer awareness.
-
-### Running policy scans locally
-
-```bash
-make scan-all       # Run all scanners
-make scan-opa       # OPA only
-make scan-checkov   # Checkov only
-make scan-tfsec     # TFSec only
-make validate       # Terraform fmt + validate
-```
-
----
-
-## Blog Series
-
-This project accompanies a three-part blog series on platform engineering:
-
-1. **Why Platform Engineering Matters** — The case for treating infrastructure as a product
-2. **Architecture, Operating Model, and Governance** — The five-layer architecture and governance-as-code
-3. **The Maturity Roadmap and Tech Stack** — Phased evolution from bootstrap to AI-assisted
+1. [`01-concepts.md`](docs/01-concepts.md): platform engineering and IDP concepts, and why this demo is built the way it is
+2. [`02-recursion-levels.md`](docs/02-recursion-levels.md): the bootstrap-to-workload model and where `terraform apply` runs
+3. [`03-walkthrough.md`](docs/03-walkthrough.md): the end-to-end walkthrough (also a presenter script)
+4. [`04-extending.md`](docs/04-extending.md): add a product, add a guardrail, wire a blueprint
+5. [`05-cost-and-teardown.md`](docs/05-cost-and-teardown.md): running cost and how to tear it all down
 
 ---
 
 ## License
 
-This project is provided as a demonstration for educational purposes alongside
-the accompanying blog series.
+Provided as an educational demonstration of platform engineering on AWS.
