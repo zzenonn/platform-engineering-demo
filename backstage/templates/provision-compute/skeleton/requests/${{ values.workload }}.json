@@ -1,0 +1,14 @@
+{
+  "workload": "${{ values.workload }}",
+  "blueprint": "${{ values.blueprint }}",
+  "repository_name": "${{ values.workload }}",
+  "account": "${{ values.account }}",
+  "region": "${{ values.region }}",
+  "tfvars": {
+    "project_name": "${{ values.project_name }}",
+    "environment": "${{ values.environment }}",
+    "region": "${{ values.region }}",
+    "owner": "${{ values.owner }}",
+    "cost_center": "${{ values.cost_center }}"
+  }
+}

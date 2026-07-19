@@ -35,15 +35,15 @@ resource "aws_elasticache_cluster" "single_node" {
 
 # Cluster mode Redis
 resource "aws_elasticache_replication_group" "cluster_mode" {
-  replication_group_id         = lower("${local.name_tag_prefix}-cluster")
-  description                  = "Redis cluster mode"
-  node_type                    = var.cache_node_type
-  port                         = var.db_port
-  parameter_group_name         = "default.redis7.cluster.on"
-  subnet_group_name            = aws_elasticache_subnet_group.main.name
-  security_group_ids           = [aws_security_group.redis.id]
-  num_node_groups              = var.num_node_groups
-  replicas_per_node_group      = var.replicas_per_node_group
-  automatic_failover_enabled   = true
-  apply_immediately            = true
+  replication_group_id       = lower("${local.name_tag_prefix}-cluster")
+  description                = "Redis cluster mode"
+  node_type                  = var.cache_node_type
+  port                       = var.db_port
+  parameter_group_name       = "default.redis7.cluster.on"
+  subnet_group_name          = aws_elasticache_subnet_group.main.name
+  security_group_ids         = [aws_security_group.redis.id]
+  num_node_groups            = var.num_node_groups
+  replicas_per_node_group    = var.replicas_per_node_group
+  automatic_failover_enabled = true
+  apply_immediately          = true
 }

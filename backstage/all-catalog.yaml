@@ -13,8 +13,8 @@ spec:
     - ../catalog/eks-auto/catalog-info.yaml
     - ../catalog/elasticache/catalog-info.yaml
     - ../catalog/webapp/catalog-info.yaml
-    # Scaffolder templates
+    # Scaffolder templates (wired blueprints only; containers/caching removed until
+    # those blueprints are wired — see roadmap RM-004)
     - ./templates/provision-compute/template.yaml
-    - ./templates/provision-containers/template.yaml
     - ./templates/provision-kubernetes/template.yaml
-    - ./templates/provision-caching/template.yaml
+    - ./templates/deprovision/template.yaml

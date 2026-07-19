@@ -10,6 +10,57 @@ Portal Technology).
 
 ---
 
+## Provisioning model (how the portal actually works)
+
+Backstage is a **thin spec submitter**. It never runs Terraform and holds no
+build-trigger permission. When a developer fills a provisioning form, Backstage does
+exactly one AWS write: it **commits a small spec file** to the
+`platform-engineering-provisioning-requests` CodeCommit repo (via the official
+`aws:codecommit:publish` scaffolder action). That commit auto-triggers the **pipeline
+factory**, which creates the workload's own pipeline; that pipeline provisions the
+infrastructure through the governed flow (plan, OPA policy gate, manual approval, apply).
+
+```mermaid
+flowchart TD
+    Dev["Developer fills form"] --> BS["Backstage"]
+    BS -->|"aws:codecommit:publish (spec)"| REQ["provisioning-requests repo"]
+    REQ -->|"commit auto-triggers"| FACT["pipeline factory"]
+    FACT --> WP["workload pipeline"]
+    WP --> INFRA["plan > OPA gate > approval > apply > AWS infra"]
+```
+
+**Templates shipped** (only wired blueprints have provisioning forms; see roadmap RM-004):
+
+| Template | Blueprints | Notes |
+|----------|-----------|-------|
+| `provision-compute` | bastion, webapp | |
+| `provision-kubernetes` | eks | |
+| `deprovision` | any workload | commits a `<workload>.destroy.json` to tear down |
+
+Other blueprints (ecs, ecs-fargate, eks-auto, elasticache) are **browse-only** in the
+catalog (annotation `platform.aws/provisionable: "false"`), no provisioning form yet.
+
+### Adding a product (platform engineer)
+
+1. Add/harden the blueprint under `../catalog/<name>/` (Terraform + `blueprint.yaml`
+   with `provisionable: true` + `input-schema.json` + `catalog-info.yaml`).
+2. Add it to a scaffolder template's blueprint enum (or add a new `provision-*` template)
+   under `templates/`, and register the template location in `app-config.yaml` +
+   `all-catalog.yaml`.
+3. If it introduces new resource types, extend the OPA policies + `opa test`
+   (`../policies/opa/`).
+That's the full "add a product" path; no pipeline wiring per product, the factory
+builds each workload's pipeline automatically from the committed spec.
+
+### Config
+
+`platform.region`, `platform.requestsRepo`, and `platform.accounts` in `app-config.yaml`
+drive the account picker and the requests-repo target. In AWS-hosted mode these come
+from task env vars (`AWS_REGION`, `PLATFORM_REQUESTS_REPO`); locally they come from your
+`.env` / mounted `~/.aws`.
+
+---
+
 ## Prerequisites
 
 | Tool           | Version   | Purpose                                      |

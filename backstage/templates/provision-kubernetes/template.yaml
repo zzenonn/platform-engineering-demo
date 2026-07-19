@@ -3,7 +3,7 @@ kind: Template
 metadata:
   name: provision-kubernetes
   title: Provision Kubernetes Infrastructure
-  description: Deploy EKS standard or EKS Auto Mode Kubernetes clusters on AWS using Terraform
+  description: Deploy managed EKS (standard or auto mode) on AWS. Submits a request to the platform; the pipeline factory provisions it through the governed pipeline.
   tags:
     - terraform
     - aws
@@ -21,19 +21,20 @@ spec:
         blueprint:
           title: Kubernetes Blueprint
           type: string
-          description: Choose the Kubernetes cluster blueprint
+          description: Kubernetes blueprint to provision
           enum:
             - eks
-            - eks-auto
           enumNames:
-            - EKS Standard (Karpenter auto-scaling, Fargate profiles, IRSA)
-            - EKS Auto Mode (Automated compute, native load balancing, OIDC/IRSA)
+            - EKS (Karpenter, Fargate profiles, IRSA) — est. $300-1000/mo
+          default: eks
 
-    - title: Project Details
+    - title: Target & Project
       required:
         - project_name
         - environment
+        - account
         - owner
+        - cost_center
       properties:
         project_name:
           title: Project Name
@@ -44,28 +45,30 @@ spec:
         environment:
           title: Environment
           type: string
-          description: Target deployment environment
-          enum:
-            - Dev
-            - Staging
-            - Production
-          default: Dev
+          enum: [dev, staging, prod]
+          default: dev
+        account:
+          title: AWS Account
+          type: string
+          description: Target AWS account to deploy into (resolved to its platform-deploy role)
+          ui:field: EntityPicker
+          ui:options:
+            catalogFilter:
+              kind: Resource
+              spec.type: aws-account
         region:
           title: AWS Region
           type: string
-          description: AWS region for deployment
-          enum:
-            - ap-southeast-1
-            - ap-southeast-2
-            - us-east-1
-            - us-west-2
-            - eu-west-1
-            - eu-central-1
-          default: ap-southeast-1
+          enum: [ap-southeast-1, us-east-1, us-west-2, eu-west-1]
+          default: us-east-1
+        eks_version:
+          title: EKS Version
+          type: string
+          enum: ['1.31', '1.32', '1.33']
+          default: '1.33'
         owner:
           title: Owner
           type: string
-          description: Team or individual responsible for this infrastructure
           ui:field: OwnerPicker
           ui:options:
             catalogFilter:
@@ -73,92 +76,45 @@ spec:
         cost_center:
           title: Cost Center
           type: string
-          description: Cost center code for billing attribution
-        eks_version:
-          title: Kubernetes Version
-          type: string
-          description: EKS Kubernetes version
-          enum:
-            - '1.31'
-            - '1.32'
-            - '1.33'
-          default: '1.33'
+          description: Cost center code for billing attribution (cost-center tag)
 
   steps:
-    - id: fetch-blueprint
-      name: Fetch Blueprint
-      action: fetch:template
-      input:
-        url: ../../../catalog/${{ parameters.blueprint }}
-        targetPath: ./terraform
-        values:
-          project_name: ${{ parameters.project_name }}
-          environment: ${{ parameters.environment }}
-          region: ${{ parameters.region }}
-          eks_version: ${{ parameters.eks_version }}
-
-    - id: generate-tfvars
-      name: Generate Terraform Variables
+    - id: build-spec
+      name: Build provisioning request
       action: fetch:template
       input:
         url: ./skeleton
-        targetPath: ./terraform
+        targetPath: ./requests
         values:
+          workload: ${{ parameters.project_name }}-${{ parameters.environment }}
+          blueprint: ${{ parameters.blueprint }}
           project_name: ${{ parameters.project_name }}
           environment: ${{ parameters.environment }}
+          account: ${{ parameters.account }}
           region: ${{ parameters.region }}
+          eks_version: ${{ parameters.eks_version }}
           owner: ${{ parameters.owner }}
           cost_center: ${{ parameters.cost_center }}
-          blueprint: ${{ parameters.blueprint }}
-          eks_version: ${{ parameters.eks_version }}
 
-    - id: publish
-      name: Publish to GitHub
-      action: publish:github
+    - id: submit
+      name: Submit request to the platform
+      action: aws:codecommit:publish
       input:
-        allowedHosts: ['github.com']
-        repoUrl: github.com?owner=${{ parameters.owner }}&repo=infra-${{ parameters.project_name }}-${{ parameters.environment | lower }}
-        description: '${{ parameters.blueprint }} Kubernetes cluster for ${{ parameters.project_name }} (${{ parameters.environment }})'
+        repositoryName: platform-engineering-provisioning-requests
+        region: ${{ parameters.region }}
         defaultBranch: main
-        repoVisibility: private
-
-    - id: terraform-plan
-      name: Terraform Plan
-      action: terraform:plan
-      input:
-        workingDirectory: ./terraform
-        backendConfig:
-          key: ${{ parameters.project_name }}/${{ parameters.environment }}/${{ parameters.blueprint }}/terraform.tfstate
-        variables:
-          project_name: ${{ parameters.project_name }}
-          environment: ${{ parameters.environment }}
-          region: ${{ parameters.region }}
-          eks_version: ${{ parameters.eks_version }}
-
-    - id: terraform-apply
-      name: Terraform Apply
-      action: terraform:apply
-      input:
-        workingDirectory: ./terraform
-        backendConfig:
-          key: ${{ parameters.project_name }}/${{ parameters.environment }}/${{ parameters.blueprint }}/terraform.tfstate
-        variables:
-          project_name: ${{ parameters.project_name }}
-          environment: ${{ parameters.environment }}
-          region: ${{ parameters.region }}
-          eks_version: ${{ parameters.eks_version }}
+        sourcePath: ./requests
 
     - id: register
       name: Register in Backstage Catalog
       action: catalog:register
       input:
-        repoContentsUrl: ${{ steps['publish'].output.repoContentsUrl }}
-        catalogInfoPath: /catalog-info.yaml
+        catalogInfoUrl: ${{ steps['submit'].output.commitUrl }}
+        optional: true
 
   output:
-    links:
-      - title: Repository
-        url: ${{ steps['publish'].output.remoteUrl }}
-      - title: Open in Backstage Catalog
-        icon: catalog
-        entityRef: ${{ steps['register'].output.entityRef }}
+    text:
+      - title: Provisioning requested
+        content: |
+          A provisioning request for **${{ parameters.blueprint }}** (`${{ parameters.project_name }}-${{ parameters.environment }}`, EKS ${{ parameters.eks_version }})
+          was submitted. The pipeline factory will create its pipeline (plan → OPA gate → approval → apply).

@@ -2,7 +2,7 @@
 # Usage: make <target>
 
 SHELL := /bin/bash
-.PHONY: validate scan-checkov scan-tfsec scan-opa scan-all lint help
+.PHONY: validate scan-checkov scan-tfsec scan-opa test-opa scan-all lint help
 
 CATALOG_DIR := catalog
 BLUEPRINTS := $(wildcard $(CATALOG_DIR)/*)
@@ -109,6 +109,10 @@ scan-tfsec: ## Run tfsec against all blueprints
 # OPA
 ##############################################################################
 
+test-opa: ## Run OPA policy unit tests (opa test)
+	@echo "$(GREEN)=== Running OPA Policy Unit Tests ===$(NC)"
+	opa test $(OPA_POLICY_DIR) -v
+
 scan-opa: ## Run OPA eval against all blueprints
 	@echo "$(GREEN)=== Running OPA Policy Evaluation ===$(NC)"
 	@mkdir -p reports/opa
@@ -150,7 +154,7 @@ scan-opa: ## Run OPA eval against all blueprints
 # Combined
 ##############################################################################
 
-scan-all: validate scan-checkov scan-tfsec scan-opa ## Run all scans (validate + checkov + tfsec + opa)
+scan-all: validate test-opa scan-checkov scan-tfsec scan-opa ## Run all scans (validate + opa tests + checkov + tfsec + opa eval)
 	@echo "$(GREEN)=== All scans complete ===$(NC)"
 
 ##############################################################################

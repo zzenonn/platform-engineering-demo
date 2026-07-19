@@ -339,7 +339,7 @@ resource "aws_iam_role_policy_attachment" "adot_collector_policy_attachment" {
 # IAM Role for Karpenter
 
 resource "aws_iam_role" "karpenter_controller_role" {
-  name               = "${local.name_tag_prefix}-Karpenter-Controller-Role"
+  name = "${local.name_tag_prefix}-Karpenter-Controller-Role"
   assume_role_policy = jsonencode({
     Statement = [{
       Action = ["sts:AssumeRole", "sts:TagSession"]
@@ -373,9 +373,9 @@ resource "aws_eks_pod_identity_association" "karpenter_identity_association" {
 
 data "aws_iam_policy_document" "karpenter_controller_policy" {
   statement {
-    sid       = "AllowScopedEC2InstanceAccessActions"
-    effect    = "Allow"
-    actions   = ["ec2:RunInstances", "ec2:CreateFleet"]
+    sid     = "AllowScopedEC2InstanceAccessActions"
+    effect  = "Allow"
+    actions = ["ec2:RunInstances", "ec2:CreateFleet"]
     resources = [
       "arn:aws:ec2:${var.region}::image/*",
       "arn:aws:ec2:${var.region}::snapshot/*",
@@ -402,9 +402,9 @@ data "aws_iam_policy_document" "karpenter_controller_policy" {
   }
 
   statement {
-    sid       = "AllowScopedEC2InstanceActionsWithTags"
-    effect    = "Allow"
-    actions   = ["ec2:RunInstances", "ec2:CreateFleet", "ec2:CreateLaunchTemplate"]
+    sid     = "AllowScopedEC2InstanceActionsWithTags"
+    effect  = "Allow"
+    actions = ["ec2:RunInstances", "ec2:CreateFleet", "ec2:CreateLaunchTemplate"]
     resources = [
       "arn:aws:ec2:${var.region}:*:fleet/*",
       "arn:aws:ec2:${var.region}:*:instance/*",
@@ -431,9 +431,9 @@ data "aws_iam_policy_document" "karpenter_controller_policy" {
   }
 
   statement {
-    sid       = "AllowScopedResourceCreationTagging"
-    effect    = "Allow"
-    actions   = ["ec2:CreateTags"]
+    sid     = "AllowScopedResourceCreationTagging"
+    effect  = "Allow"
+    actions = ["ec2:CreateTags"]
     resources = [
       "arn:aws:ec2:${var.region}:*:fleet/*",
       "arn:aws:ec2:${var.region}:*:instance/*",
@@ -492,9 +492,9 @@ data "aws_iam_policy_document" "karpenter_controller_policy" {
   }
 
   statement {
-    sid       = "AllowScopedDeletion"
-    effect    = "Allow"
-    actions   = ["ec2:TerminateInstances", "ec2:DeleteLaunchTemplate"]
+    sid     = "AllowScopedDeletion"
+    effect  = "Allow"
+    actions = ["ec2:TerminateInstances", "ec2:DeleteLaunchTemplate"]
     resources = [
       "arn:aws:ec2:${var.region}:*:instance/*",
       "arn:aws:ec2:${var.region}:*:launch-template/*"
@@ -512,9 +512,9 @@ data "aws_iam_policy_document" "karpenter_controller_policy" {
   }
 
   statement {
-    sid       = "AllowRegionalReadActions"
-    effect    = "Allow"
-    actions   = [
+    sid    = "AllowRegionalReadActions"
+    effect = "Allow"
+    actions = [
       "ec2:DescribeImages",
       "ec2:DescribeInstances",
       "ec2:DescribeInstanceTypeOfferings",
@@ -615,9 +615,9 @@ data "aws_iam_policy_document" "karpenter_controller_policy" {
   }
 
   statement {
-    sid       = "AllowScopedInstanceProfileActions"
-    effect    = "Allow"
-    actions   = [
+    sid    = "AllowScopedInstanceProfileActions"
+    effect = "Allow"
+    actions = [
       "iam:AddRoleToInstanceProfile",
       "iam:RemoveRoleFromInstanceProfile",
       "iam:DeleteInstanceProfile"

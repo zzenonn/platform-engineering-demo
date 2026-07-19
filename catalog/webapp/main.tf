@@ -7,7 +7,7 @@ provider "aws" {
 }
 
 module "network" {
-  source       = "github.com/zzenonn/AWSTerraformConfigurations/modules/infrastructure/network"
+  source       = "../../modules/infrastructure/network"
   project_name = var.project_name
   environment  = var.environment
   db_port      = var.db_port
@@ -15,60 +15,45 @@ module "network" {
 }
 
 module "webapp" {
-  source            = "github.com/zzenonn/AWSTerraformConfigurations/modules/infrastructure/asg_and_alb"
-  project_name      = module.network.project_name
-  environment       = module.network.environment
-  vpc               = module.network.vpc
-  private_subnets   = module.network.private_subnets
-  public_subnets    = module.network.public_subnets
+  source          = "../../modules/infrastructure/asg_and_alb"
+  project_name    = module.network.project_name
+  environment     = module.network.environment
+  vpc             = module.network.vpc
+  private_subnets = module.network.private_subnets
+  public_subnets  = module.network.public_subnets
   # alb_healthcheck   = "ELB"
-  base_ami          = "/aws/service/ami-amazon-linux-latest/amzn-ami-hvm-x86_64-gp2"
+  # Amazon Linux 2023 (current); the module resolves this SSM parameter to an AMI id.
+  base_ami          = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
   target_group_arns = [aws_lb_target_group.app.arn]
   iam_policies      = local.ssm_policy
   userdata          = <<-EOF
       #!/bin/bash -ex
 
-      # Update yum
-      yum -y update
+      # Update packages (AL2023 uses dnf)
+      dnf -y update
 
-      # Add node's source repo
-      curl -sL https://rpm.nodesource.com/setup_15.x | bash -
+      # Install Node.js 20 (current LTS) from NodeSource
+      curl -fsSL https://rpm.nodesource.com/setup_20.x | bash -
+      dnf -y install nodejs
 
-      #Install nodejs
-      yum -y install nodejs
-
-      #Install Amazon Linux extras
-      amazon-linux-extras install epel
-
-      #Install stress tool (for load balancing testing)
-      yum -y install stress
+      # Install stress tool (for load-balancing / autoscaling demos)
+      dnf -y install stress unzip
 
       # Create a dedicated directory for the application
       mkdir -p /var/app
 
-      # Get the app from Amazon S3
+      # Get the sample app
       wget https://aws-tc-largeobjects.s3-us-west-2.amazonaws.com/ILT-TF-100-TECESS-5/app/app.zip
-
-      # Extract it into a desired folder
       unzip app.zip -d /var/app/
       cd /var/app/
 
-      # Configure S3 bucket details
-      export PHOTOS_BUCKET=YOUR-S3-BUCKET-NAME
-
-      # Configure default AWS Region
-      export DEFAULT_AWS_REGION=YOUR-DEFAULT-AWS-REGION
-
-      # Enable admin tools for stress testing
+      # App configuration (photos_bucket is a blueprint input; region from var.region)
+      export PHOTOS_BUCKET=${var.photos_bucket}
+      export DEFAULT_AWS_REGION=${var.region}
       export SHOW_ADMIN_TOOLS=1
 
-      # Install dependencies
+      # Install dependencies and start
       npm install
-
-      # Start your app
       npm start
-
-
-
     EOF
 }

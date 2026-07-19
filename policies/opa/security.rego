@@ -49,6 +49,24 @@ deny contains msg if {
 	msg := sprintf("%s must have storage_encrypted set to true", [rc.address])
 }
 
+# ADVISORY (warn, non-blocking): ALB/NLB listeners serving plain HTTP.
+# Demo ALBs use HTTP (no ACM cert/domain) — see roadmap RM-010. Production should use
+# HTTPS/TLS or an HTTP->HTTPS redirect. This is a `warn`, NOT a `deny`, so it does not
+# block the gate; the webapp blueprint (HTTP listener) still provisions.
+warn contains msg if {
+	rc := input.resource_changes[_]
+	rc.type == "aws_lb_listener"
+	rc.change.actions[_] == "create"
+	rc.change.after.protocol == "HTTP"
+	not _is_redirect_listener(rc.change.after)
+	msg := sprintf("%s uses plain HTTP; production should use HTTPS/TLS (or redirect HTTP->HTTPS) [advisory]", [rc.address])
+}
+
+_is_redirect_listener(after) if {
+	action := after.default_action[_]
+	action.type == "redirect"
+}
+
 # Deny security groups that allow SSH (port 22) from 0.0.0.0/0.
 deny contains msg if {
 	rc := input.resource_changes[_]

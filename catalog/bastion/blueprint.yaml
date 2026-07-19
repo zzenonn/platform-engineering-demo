@@ -11,6 +11,7 @@ metadata:
     - bastion
     - vpc
   category: networking
+  provisionable: true
 spec:
   provider: aws
   terraform:
@@ -55,10 +56,18 @@ spec:
         public_cidr_bits: 8
         db_cidr_bits: 8
         nat_gateways: 3
+    - name: owner
+      type: string
+      description: "Owning team for cost attribution and the owner tag"
+      required: true
+    - name: cost_center
+      type: string
+      description: "Cost center for billing/cost attribution (cost-center tag)"
+      required: true
   outputs: []
   dependencies:
-    - "github.com/zzenonn/AWSTerraformConfigurations//modules/infrastructure/network"
-    - "github.com/zzenonn/AWSTerraformConfigurations//modules/infrastructure/instances"
+    - "../../modules/infrastructure/network"
+    - "../../modules/infrastructure/instances"
   estimatedCost:
     monthly: "$50-150"
     note: "Varies by instance type, NAT gateway count, and region. NAT gateways are the primary cost driver."

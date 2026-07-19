@@ -1,0 +1,35 @@
+version: 0.2
+
+# Pipeline factory build. The source artifact is the requests repo, which contains
+# one spec file per requested workload under requests/<workload>.json:
+#   { "workload": "...", "repository_name": "...", "account": "<id>", "region": "..." }
+# The target deploy role is derived from the account by convention (D7/C6):
+#   arn:aws:iam::<account>:role/platform-deploy
+# For each spec, terraform-apply the workload-pipeline module (state key
+# pipelines/<workload>) to create that workload's pipeline. Idempotent: re-applying
+# an existing spec is a no-op.
+
+phases:
+  install:
+    commands:
+      - terraform version
+      - command -v jq >/dev/null || (yum install -y jq || apt-get install -y jq || true)
+  build:
+    commands:
+      - |
+        set -e
+        shopt -s nullglob 2>/dev/null || true
+        SPECS=$(find requests -name '*.json' 2>/dev/null || true)
+        if [ -z "$SPECS" ]; then echo "No workload specs found under requests/; nothing to do."; exit 0; fi
+        for spec in $SPECS; do
+          echo "== Processing spec: $spec =="
+          WORKLOAD=$(jq -r '.workload' "$spec")
+          REPOSITORY_NAME=$(jq -r '.repository_name' "$spec")
+          # Derive the target deploy role from the account id (platform-deploy convention).
+          ACCOUNT=$(jq -r '.account' "$spec")
+          TARGET_ROLE_ARN="arn:aws:iam::${ACCOUNT}:role/platform-deploy"
+          rm -rf ./wp && cp -r "$PIPELINE_MODULE_SOURCE" ./wp && cd ./wp
+          terraform init -input=false -backend-config="bucket=$STATE_BUCKET" -backend-config="key=pipelines/$WORKLOAD/terraform.tfstate"
+          terraform apply -input=false -auto-approve -var="workload_name=$WORKLOAD" -var="repository_name=$REPOSITORY_NAME" -var="target_role_arn=$TARGET_ROLE_ARN" -var="state_bucket=$STATE_BUCKET" -var="artifact_bucket=$ARTIFACT_BUCKET" -var="policy_bucket=$POLICY_BUCKET" -var="codebuild_role_arn=$CODEBUILD_ROLE_ARN" -var="codepipeline_role_arn=$CODEPIPELINE_ROLE_ARN"
+          cd ..
+        done

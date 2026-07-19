@@ -1,0 +1,45 @@
+version: 0.2
+
+# Terraform plan + OPA policy gate. Runs in the target account via assumed role.
+# Blocks (exit 1) if any data.platform.<pkg>.deny is non-empty. Advisory
+# data.platform.warn is printed but does NOT block.
+
+phases:
+  install:
+    commands:
+      - terraform version
+      # OPA is fetched pinned (image may not include it).
+      - curl -fsSL -o /usr/local/bin/opa https://openpolicyagent.org/downloads/v0.70.0/opa_linux_amd64_static
+      - chmod +x /usr/local/bin/opa
+  pre_build:
+    commands:
+      - echo "Assuming target deploy role $TARGET_ROLE_ARN"
+      - |
+        eval "$(aws sts assume-role \
+          --role-arn "$TARGET_ROLE_ARN" \
+          --role-session-name "plan-$WORKLOAD" \
+          --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' \
+          --output text | awk '{print "export AWS_ACCESS_KEY_ID="$1"\nexport AWS_SECRET_ACCESS_KEY="$2"\nexport AWS_SESSION_TOKEN="$3}')"
+      - aws s3 cp "s3://$POLICY_BUCKET/opa/" ./policies/opa/ --recursive
+  build:
+    commands:
+      - 'terraform init -input=false -backend-config="bucket=$STATE_BUCKET" -backend-config="key=workloads/$WORKLOAD/terraform.tfstate"'
+      - terraform plan -input=false -out=tfplan
+      - terraform show -json tfplan > plan.json
+      # POLICY GATE — deny blocks, warn is advisory.
+      - |
+        echo "== OPA policy gate =="
+        for pkg in security tagging compute networking; do
+          RESULT=$(opa eval -i plan.json -d policies/opa "data.platform.$pkg.deny" --format pretty)
+          echo "[$pkg.deny] $RESULT"
+          COUNT=$(opa eval -i plan.json -d policies/opa "count(data.platform.$pkg.deny)" --format raw)
+          if [ "$COUNT" != "0" ]; then echo "POLICY DENY in $pkg — blocking apply"; FAILED=1; fi
+        done
+        WARN=$(opa eval -i plan.json -d policies/opa "data.platform.security.warn" --format pretty || true)
+        echo "[advisory warnings] $WARN"
+        if [ "${FAILED:-0}" = "1" ]; then echo "OPA gate FAILED"; exit 1; fi
+        echo "OPA gate PASSED"
+artifacts:
+  files:
+    - tfplan
+    - "**/*"

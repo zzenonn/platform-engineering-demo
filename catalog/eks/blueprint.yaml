@@ -12,6 +12,7 @@ metadata:
     - karpenter
     - compute
   category: kubernetes
+  provisionable: true
 spec:
   provider: aws
   terraform:
@@ -133,6 +134,14 @@ spec:
         public_cidr_bits: 9
         db_cidr_bits: 8
         nat_gateways: 3
+    - name: owner
+      type: string
+      description: "Owning team for cost attribution and the owner tag"
+      required: true
+    - name: cost_center
+      type: string
+      description: "Cost center for billing/cost attribution (cost-center tag)"
+      required: true
   outputs:
     - name: vpc_id
       description: "The ID of the VPC"

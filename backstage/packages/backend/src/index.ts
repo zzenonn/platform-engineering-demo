@@ -15,7 +15,12 @@ backend.add(import('@backstage/plugin-proxy-backend'));
 
 // scaffolder plugin
 backend.add(import('@backstage/plugin-scaffolder-backend'));
-backend.add(import('@backstage/plugin-scaffolder-backend-module-github'));
+// AWS scaffolder actions (aws:codecommit:publish, aws:cloudcontrol:create, ...).
+// Replaces the GitHub module: provisioning is AWS-native (commit a spec to the
+// provisioning-requests CodeCommit repo, which auto-triggers the pipeline factory).
+backend.add(
+  import('@aws/aws-core-plugin-for-backstage-scaffolder-actions'),
+);
 backend.add(
   import('@backstage/plugin-scaffolder-backend-module-notifications'),
 );

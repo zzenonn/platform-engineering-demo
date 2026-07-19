@@ -26,7 +26,7 @@ variable "profile" {
   type        = string
   default     = "default"
   description = "AWS profile to use"
-  
+
 }
 
 variable "codestar_connection_arn" {
@@ -174,6 +174,6 @@ data "aws_region" "current" {}
 data "aws_ec2_managed_prefix_list" "vpc_lattice" {
   filter {
     name   = "prefix-list-name"
-    values = ["com.amazonaws.${data.aws_region.current.region}.vpc-lattice"]
+    values = ["com.amazonaws.${data.aws_region.current.name}.vpc-lattice"]
   }
 }

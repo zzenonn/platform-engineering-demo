@@ -1,0 +1,72 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: deprovision-workload
+  title: Deprovision a Workload
+  description: Tear down a previously provisioned workload. Commits a destroy request; the pipeline factory runs the workload's destroy path (terraform destroy + cleanup).
+  tags:
+    - aws
+    - teardown
+spec:
+  owner: platform-team
+  type: infrastructure
+
+  parameters:
+    - title: Workload to deprovision
+      required:
+        - workload
+        - account
+        - confirm
+      properties:
+        workload:
+          title: Workload name
+          type: string
+          description: The workload identifier (e.g. myapp-dev) to destroy
+          pattern: '^[a-zA-Z][a-zA-Z0-9-]*$'
+        account:
+          title: AWS Account
+          type: string
+          description: Account the workload was deployed into
+          ui:field: EntityPicker
+          ui:options:
+            catalogFilter:
+              kind: Resource
+              spec.type: aws-account
+        region:
+          title: AWS Region
+          type: string
+          enum: [ap-southeast-1, us-east-1, us-west-2, eu-west-1]
+          default: us-east-1
+        confirm:
+          title: I understand this destroys real infrastructure
+          type: boolean
+          default: false
+
+  steps:
+    - id: build-destroy-spec
+      name: Build destroy request
+      action: fetch:template
+      input:
+        url: ./skeleton
+        targetPath: ./requests
+        values:
+          workload: ${{ parameters.workload }}
+          account: ${{ parameters.account }}
+          region: ${{ parameters.region }}
+
+    - id: submit
+      name: Submit destroy request
+      action: aws:codecommit:publish
+      input:
+        # A <workload>.destroy.json commit triggers the factory's destroy path for that workload.
+        repositoryName: platform-engineering-provisioning-requests
+        region: ${{ parameters.region }}
+        defaultBranch: main
+        sourcePath: ./requests
+
+  output:
+    text:
+      - title: Deprovision requested
+        content: |
+          A destroy request for **${{ parameters.workload }}** was submitted. The workload's
+          pipeline runs `terraform destroy` (with approval) and its repo + pipeline are removed.

@@ -2,7 +2,7 @@
 
 A fully functional Internal Developer Platform (IDP) built on AWS, demonstrating
 how platform engineering teams can provide self-service infrastructure provisioning
-through a developer portal, CLI tooling, policy guardrails, and CI/CD pipelines.
+through a developer portal, policy guardrails, and CI/CD pipelines.
 
 This project accompanies a three-part blog series on building a platform
 engineering practice with AWS services.
@@ -242,7 +242,7 @@ task build
 make scan-all
 ```
 
-For a detailed walkthrough with explanations of what's happening at each step, see [docs/demo.md](docs/demo.md).
+A detailed, learner-oriented walkthrough (with the "recursion levels" model and the end-to-end demo script) is being authored as part of the docs unit and will live under `docs/`.
 
 ---
 

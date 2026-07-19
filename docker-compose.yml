@@ -14,7 +14,7 @@ services:
       POSTGRES_PORT: "5432"
       POSTGRES_USER: ${POSTGRES_USER:-backstage}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
-      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      # TODO(U6/U7): add AWS auth for local mode — mount ~/.aws (D12) for CodeCommit/pipeline
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
       BACKEND_BASE_URL: ${BACKEND_BASE_URL:-http://localhost:3000}
       TF_STATE_BUCKET: ${TF_STATE_BUCKET:-}

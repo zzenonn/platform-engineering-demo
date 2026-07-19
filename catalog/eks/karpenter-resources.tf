@@ -13,9 +13,9 @@ resource "aws_sqs_queue_policy" "karpenter_interruption_queue_policy" {
 }
 
 resource "aws_cloudwatch_event_rule" "scheduled_change_rule" {
-  name         = "ScheduledChangeRule"
+  name = "ScheduledChangeRule"
   event_pattern = jsonencode({
-    source      = ["aws.health"]
+    source        = ["aws.health"]
     "detail-type" = ["AWS Health Event"]
   })
 }
@@ -27,9 +27,9 @@ resource "aws_cloudwatch_event_target" "scheduled_change_rule_target" {
 }
 
 resource "aws_cloudwatch_event_rule" "spot_interruption_rule" {
-  name         = "SpotInterruptionRule"
+  name = "SpotInterruptionRule"
   event_pattern = jsonencode({
-    source      = ["aws.ec2"]
+    source        = ["aws.ec2"]
     "detail-type" = ["EC2 Spot Instance Interruption Warning"]
   })
 }
@@ -41,9 +41,9 @@ resource "aws_cloudwatch_event_target" "spot_interruption_rule_target" {
 }
 
 resource "aws_cloudwatch_event_rule" "rebalance_rule" {
-  name         = "RebalanceRule"
+  name = "RebalanceRule"
   event_pattern = jsonencode({
-    source      = ["aws.ec2"]
+    source        = ["aws.ec2"]
     "detail-type" = ["EC2 Instance Rebalance Recommendation"]
   })
 }
@@ -55,9 +55,9 @@ resource "aws_cloudwatch_event_target" "rebalance_rule_target" {
 }
 
 resource "aws_cloudwatch_event_rule" "instance_state_change_rule" {
-  name         = "InstanceStateChangeRule"
+  name = "InstanceStateChangeRule"
   event_pattern = jsonencode({
-    source      = ["aws.ec2"]
+    source        = ["aws.ec2"]
     "detail-type" = ["EC2 Instance State-change Notification"]
   })
 }

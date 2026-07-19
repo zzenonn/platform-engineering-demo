@@ -107,3 +107,9 @@ locals {
   }
 }
 
+
+variable "photos_bucket" {
+  type        = string
+  description = "S3 bucket name the sample app reads photos from"
+  default     = "aws-tc-largeobjects"
+}

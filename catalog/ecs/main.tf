@@ -12,7 +12,7 @@ provider "aws" {
 # }
 
 module "network" {
-  source       = "github.com/zzenonn/AWSTerraformConfigurations/modules/infrastructure/network"
+  source       = "../../modules/infrastructure/network"
   project_name = var.project_name
   environment  = var.environment
   db_port      = var.db_port
@@ -20,7 +20,7 @@ module "network" {
 }
 
 module "webapp" {
-  source          = "github.com/zzenonn/AWSTerraformConfigurations/modules/infrastructure/asg_and_alb"
+  source          = "../../modules/infrastructure/asg_and_alb"
   project_name    = module.network.project_name
   environment     = module.network.environment
   vpc             = module.network.vpc
@@ -38,7 +38,7 @@ module "webapp" {
 
 module "cicd" {
   for_each                    = local.services
-  source                      = "github.com/zzenonn/AWSTerraformConfigurations/modules/cicd/ecs"
+  source                      = "../../modules/cicd/ecs"
   project_name                = module.network.project_name
   environment                 = module.network.environment
   service                     = each.key

@@ -13,6 +13,7 @@ metadata:
   annotations:
     backstage.io/techdocs-ref: dir:.
     github.com/project-slug: zzenonn/platform-engineering
+    platform.aws/provisionable: "true"
   links:
     - url: https://github.com/zzenonn/platform-engineering/tree/main/catalog/eks
       title: Terraform Source

@@ -12,6 +12,7 @@ metadata:
     - autoscaling
     - alb
   category: compute
+  provisionable: true
 spec:
   provider: aws
   terraform:
@@ -46,10 +47,23 @@ spec:
         public_cidr_bits: 8
         db_cidr_bits: 8
         nat_gateways: 3
+    - name: profile
+      type: string
+      description: "AWS CLI profile to use"
+      required: false
+      default: "default"
+    - name: owner
+      type: string
+      description: "Owning team for cost attribution and the owner tag"
+      required: true
+    - name: cost_center
+      type: string
+      description: "Cost center for billing/cost attribution (cost-center tag)"
+      required: true
   outputs: []
   dependencies:
-    - "github.com/zzenonn/AWSTerraformConfigurations//modules/infrastructure/network"
-    - "github.com/zzenonn/AWSTerraformConfigurations//modules/infrastructure/asg_and_alb"
+    - "../../modules/infrastructure/network"
+    - "../../modules/infrastructure/asg_and_alb"
   estimatedCost:
     monthly: "$100-400"
     note: "Varies by ASG instance count and type, NAT gateways, and ALB. CPU target tracking scales at 60% utilization threshold."

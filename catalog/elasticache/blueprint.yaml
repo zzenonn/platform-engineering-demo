@@ -11,6 +11,7 @@ metadata:
     - redis
     - elasticache
   category: caching
+  provisionable: false
 spec:
   provider: aws
   terraform:
@@ -70,6 +71,14 @@ spec:
       description: "Number of replica nodes per node group for cluster mode Redis"
       required: false
       default: 1
+    - name: owner
+      type: string
+      description: "Owning team for cost attribution and the owner tag"
+      required: true
+    - name: cost_center
+      type: string
+      description: "Cost center for billing/cost attribution (cost-center tag)"
+      required: true
   outputs:
     - name: bastion_instance_id
       description: "The instance ID of the bastion host for Redis access"

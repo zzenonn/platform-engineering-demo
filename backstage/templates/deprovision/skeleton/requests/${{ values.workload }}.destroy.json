@@ -1,0 +1,6 @@
+{
+  "workload": "${{ values.workload }}",
+  "action": "destroy",
+  "account": "${{ values.account }}",
+  "region": "${{ values.region }}"
+}

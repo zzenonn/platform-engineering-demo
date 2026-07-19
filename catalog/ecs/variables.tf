@@ -12,7 +12,7 @@ variable "region" {
 variable "profile" {
   type        = string
   default     = "default"
-  description = "AWS profile to use" 
+  description = "AWS profile to use"
 }
 
 variable "environment" {

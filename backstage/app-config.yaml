@@ -39,11 +39,6 @@ backend:
       - catalog
       - scaffolder
 
-integrations:
-  github:
-    - host: github.com
-      token: ${GITHUB_TOKEN}
-
 proxy: {}
 
 techdocs:
@@ -64,14 +59,16 @@ scaffolder:
     email: platform-engineering@example.com
   defaultCommitMessage: "feat: provision infrastructure via Backstage IDP"
 
-terraform:
-  # ADR-003 Option B: Real Terraform runs
-  defaultWorkingDirectory: /tmp/terraform-workspaces
-  backendConfig:
-    type: s3
-    bucket: ${TF_STATE_BUCKET}
-    region: ${TF_STATE_REGION}
-    dynamodbTable: ${TF_LOCK_TABLE}
+# Platform config. Backstage does NOT run Terraform (the AWS pipeline factory does);
+# it only commits provisioning specs to the requests repo. No local terraform / no
+# S3-DynamoDB backend config here anymore.
+platform:
+  region: ${AWS_REGION}
+  # CodeCommit repo the scaffolder publishes workload specs to (a commit triggers the factory).
+  requestsRepo: ${PLATFORM_REQUESTS_REPO}
+  # Static account list for the demo (name -> id). Production replaces this with the
+  # AWS Config catalog provider (aws-account Resource entities) per ADR-008.
+  accounts: []
 
 catalog:
   import:
@@ -116,14 +113,10 @@ catalog:
       rules:
         - allow: [Component]
 
-    # Scaffolder templates
+    # Scaffolder templates (only the wired blueprints have provisioning templates;
+    # containers/caching are removed until those blueprints are wired — see roadmap RM-004)
     - type: file
       target: ./templates/provision-compute/template.yaml
-      rules:
-        - allow: [Template]
-
-    - type: file
-      target: ./templates/provision-containers/template.yaml
       rules:
         - allow: [Template]
 
@@ -133,7 +126,7 @@ catalog:
         - allow: [Template]
 
     - type: file
-      target: ./templates/provision-caching/template.yaml
+      target: ./templates/deprovision/template.yaml
       rules:
         - allow: [Template]
 

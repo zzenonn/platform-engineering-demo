@@ -12,6 +12,7 @@ metadata:
     - cicd
     - blue-green
   category: containers
+  provisionable: false
 spec:
   provider: aws
   terraform:
@@ -61,11 +62,19 @@ spec:
         public_cidr_bits: 8
         db_cidr_bits: 8
         nat_gateways: 3
+    - name: owner
+      type: string
+      description: "Owning team for cost attribution and the owner tag"
+      required: true
+    - name: cost_center
+      type: string
+      description: "Cost center for billing/cost attribution (cost-center tag)"
+      required: true
   outputs: []
   dependencies:
-    - "github.com/zzenonn/AWSTerraformConfigurations//modules/infrastructure/network"
-    - "github.com/zzenonn/AWSTerraformConfigurations//modules/infrastructure/asg_and_alb"
-    - "github.com/zzenonn/AWSTerraformConfigurations//modules/cicd/ecs"
+    - "../../modules/infrastructure/network"
+    - "../../modules/infrastructure/asg_and_alb"
+    - "../../modules/cicd/ecs"
     - "Pre-existing ECR repositories for each service"
     - "AWS CodeStar connection for GitHub integration"
   estimatedCost:

@@ -3,7 +3,7 @@ kind: Template
 metadata:
   name: provision-compute
   title: Provision Compute Infrastructure
-  description: Deploy bastion host or traditional web application infrastructure on AWS using Terraform
+  description: Deploy bastion host or traditional web application infrastructure on AWS. Submits a request to the platform; the pipeline factory provisions it through the governed pipeline.
   tags:
     - terraform
     - aws
@@ -26,14 +26,16 @@ spec:
             - bastion
             - webapp
           enumNames:
-            - Bastion Host (VPC, subnets, NAT gateways, security groups)
-            - Web Application (ASG, ALB, CPU-based auto-scaling)
+            - Bastion Host (VPC, subnets, NAT gateways, security groups) — est. $50-150/mo
+            - Web Application (ASG, ALB, CPU-based auto-scaling) — est. $100-400/mo
 
-    - title: Project Details
+    - title: Target & Project
       required:
         - project_name
         - environment
+        - account
         - owner
+        - cost_center
       properties:
         project_name:
           title: Project Name
@@ -46,26 +48,33 @@ spec:
           type: string
           description: Target deployment environment
           enum:
-            - Dev
-            - Staging
-            - Production
-          default: Dev
+            - dev
+            - staging
+            - prod
+          default: dev
+        account:
+          title: AWS Account
+          type: string
+          description: Target AWS account to deploy into (resolved to its platform-deploy role)
+          ui:field: EntityPicker
+          ui:options:
+            catalogFilter:
+              kind: Resource
+              spec.type: aws-account
         region:
           title: AWS Region
           type: string
           description: AWS region for deployment
           enum:
             - ap-southeast-1
-            - ap-southeast-2
             - us-east-1
             - us-west-2
             - eu-west-1
-            - eu-central-1
-          default: ap-southeast-1
+          default: us-east-1
         owner:
           title: Owner
           type: string
-          description: Team or individual responsible for this infrastructure
+          description: Team responsible for this infrastructure (owner tag)
           ui:field: OwnerPicker
           ui:options:
             catalogFilter:
@@ -73,79 +82,46 @@ spec:
         cost_center:
           title: Cost Center
           type: string
-          description: Cost center code for billing attribution
+          description: Cost center code for billing attribution (cost-center tag)
 
   steps:
-    - id: fetch-blueprint
-      name: Fetch Blueprint
-      action: fetch:template
-      input:
-        url: ../../../catalog/${{ parameters.blueprint }}
-        targetPath: ./terraform
-        values:
-          project_name: ${{ parameters.project_name }}
-          environment: ${{ parameters.environment }}
-          region: ${{ parameters.region }}
-
-    - id: generate-tfvars
-      name: Generate Terraform Variables
+    - id: build-spec
+      name: Build provisioning request
       action: fetch:template
       input:
         url: ./skeleton
-        targetPath: ./terraform
+        targetPath: ./requests
         values:
+          workload: ${{ parameters.project_name }}-${{ parameters.environment }}
+          blueprint: ${{ parameters.blueprint }}
           project_name: ${{ parameters.project_name }}
           environment: ${{ parameters.environment }}
+          account: ${{ parameters.account }}
           region: ${{ parameters.region }}
           owner: ${{ parameters.owner }}
           cost_center: ${{ parameters.cost_center }}
-          blueprint: ${{ parameters.blueprint }}
 
-    - id: publish
-      name: Publish to GitHub
-      action: publish:github
+    - id: submit
+      name: Submit request to the platform
+      action: aws:codecommit:publish
       input:
-        allowedHosts: ['github.com']
-        repoUrl: github.com?owner=${{ parameters.owner }}&repo=infra-${{ parameters.project_name }}-${{ parameters.environment | lower }}
-        description: '${{ parameters.blueprint }} infrastructure for ${{ parameters.project_name }} (${{ parameters.environment }})'
+        # A commit here auto-triggers the pipeline factory (see bootstrap/modules/pipeline-provisioner).
+        repositoryName: platform-engineering-provisioning-requests
+        region: ${{ parameters.region }}
         defaultBranch: main
-        repoVisibility: private
-
-    - id: terraform-plan
-      name: Terraform Plan
-      action: terraform:plan
-      input:
-        workingDirectory: ./terraform
-        backendConfig:
-          key: ${{ parameters.project_name }}/${{ parameters.environment }}/${{ parameters.blueprint }}/terraform.tfstate
-        variables:
-          project_name: ${{ parameters.project_name }}
-          environment: ${{ parameters.environment }}
-          region: ${{ parameters.region }}
-
-    - id: terraform-apply
-      name: Terraform Apply
-      action: terraform:apply
-      input:
-        workingDirectory: ./terraform
-        backendConfig:
-          key: ${{ parameters.project_name }}/${{ parameters.environment }}/${{ parameters.blueprint }}/terraform.tfstate
-        variables:
-          project_name: ${{ parameters.project_name }}
-          environment: ${{ parameters.environment }}
-          region: ${{ parameters.region }}
+        sourcePath: ./requests
 
     - id: register
       name: Register in Backstage Catalog
       action: catalog:register
       input:
-        repoContentsUrl: ${{ steps['publish'].output.repoContentsUrl }}
-        catalogInfoPath: /catalog-info.yaml
+        catalogInfoUrl: ${{ steps['submit'].output.commitUrl }}
+        optional: true
 
   output:
-    links:
-      - title: Repository
-        url: ${{ steps['publish'].output.remoteUrl }}
-      - title: Open in Backstage Catalog
-        icon: catalog
-        entityRef: ${{ steps['register'].output.entityRef }}
+    text:
+      - title: Provisioning requested
+        content: |
+          A provisioning request for **${{ parameters.blueprint }}** (`${{ parameters.project_name }}-${{ parameters.environment }}`)
+          was submitted to the platform. The pipeline factory will create its pipeline,
+          which runs plan → OPA policy gate → approval → apply. Track it in CodePipeline.
