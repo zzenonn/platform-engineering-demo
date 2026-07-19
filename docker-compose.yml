@@ -14,12 +14,15 @@ services:
       POSTGRES_PORT: "5432"
       POSTGRES_USER: ${POSTGRES_USER:-backstage}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
-      # TODO(U6/U7): add AWS auth for local mode — mount ~/.aws (D12) for CodeCommit/pipeline
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
       BACKEND_BASE_URL: ${BACKEND_BASE_URL:-http://localhost:3000}
-      TF_STATE_BUCKET: ${TF_STATE_BUCKET:-}
-      TF_STATE_REGION: ${TF_STATE_REGION:-us-east-1}
-      TF_LOCK_TABLE: ${TF_LOCK_TABLE:-}
+      # AWS platform the portal talks to. In hosted mode the ECS task injects these
+      # (AWS_REGION, PLATFORM_REQUESTS_REPO) and gets identity from the task role;
+      # locally you set them here and identity comes from the mounted ~/.aws (D12).
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      PLATFORM_REQUESTS_REPO: ${PLATFORM_REQUESTS_REPO:-platform-engineering-provisioning-requests}
+      # Selects which ~/.aws profile to use (SSO/Identity Center friendly). Unset = default.
+      AWS_PROFILE: ${AWS_PROFILE:-}
       NODE_ENV: production
     depends_on:
       postgres:
@@ -27,9 +30,10 @@ services:
     networks:
       - platform
     volumes:
-      - backstage-workdir:/tmp/terraform-workspaces
       - ./catalog:/app/catalog:ro
-      - ~/.aws:/root/.aws:ro
+      # The backend runs as the `node` user (see packages/backend/Dockerfile), so the
+      # developer's AWS credentials must land in that user's home, not /root.
+      - ~/.aws:/home/node/.aws:ro
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:7007/healthcheck').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 30s
@@ -62,36 +66,13 @@ services:
       start_period: 10s
     restart: unless-stopped
 
-  # ---------------------------------------------------------------------------
-  # OPA - Open Policy Agent server for policy evaluation
-  # ---------------------------------------------------------------------------
-  opa:
-    image: openpolicyagent/opa:latest-static
-    container_name: backstage-opa
-    ports:
-      - "8181:8181"
-    command:
-      - run
-      - --server
-      - --addr=0.0.0.0:8181
-      - --log-level=${OPA_LOG_LEVEL:-info}
-      - /policies
-    volumes:
-      - ./policies/opa:/policies:ro
-    networks:
-      - platform
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "--quiet", "http://localhost:8181/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-      start_period: 5s
-    restart: unless-stopped
+# NOTE: there is no local OPA service. Policy evaluation is not a local concern:
+# the portal only commits a provisioning spec to the requests repo, and OPA runs
+# inside the remote workload pipeline's CodeBuild plan stage. To run the policies
+# locally against a plan, use the `opa` CLI (`make test-opa`), not a server.
 
 volumes:
   postgres-data:
-    driver: local
-  backstage-workdir:
     driver: local
 
 networks:

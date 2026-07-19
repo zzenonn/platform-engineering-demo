@@ -70,7 +70,7 @@ from task env vars (`AWS_REGION`, `PLATFORM_REQUESTS_REPO`); locally they come f
 | PostgreSQL     | 15+       | Backend database for catalog and scaffolder  |
 | Docker         | 24+       | Containerized deployment                     |
 | Docker Compose | 2.20+     | Multi-service orchestration                  |
-| GitHub Token   | PAT       | GitHub integration for catalog imports       |
+| AWS CLI        | 2.x       | Auth to the platform (`aws sso login`) + `~/.aws` credentials |
 
 ---
 
@@ -102,8 +102,15 @@ POSTGRES_HOST=localhost
 POSTGRES_PORT=5432
 POSTGRES_USER=backstage
 POSTGRES_PASSWORD=backstage
-GITHUB_TOKEN=ghp_your_personal_access_token
+AWS_REGION=us-east-1
+PLATFORM_REQUESTS_REPO=platform-engineering-provisioning-requests
+# AWS_PROFILE=my-sso-profile   # if you use named profiles / SSO
 ```
+
+The portal authenticates to AWS as **your own identity** via your mounted
+`~/.aws` credentials (D12). Log in first (e.g. `aws sso login`) and make sure
+you can push to the requests repo. The portal never runs Terraform; it commits
+a provisioning spec, and the remote pipeline factory does the rest.
 
 If you want to use SQLite instead of PostgreSQL for local development, the
 scaffolded default in `app-config.yaml` can be switched to:
@@ -149,31 +156,47 @@ yarn build:backend
 docker image build . -f packages/backend/Dockerfile --tag backstage:latest
 ```
 
-### Running with docker-compose
+### Running with docker-compose (local mode)
 
-From the project root (one level above `backstage/`):
+Local mode is a **two-step** flow: stand up the platform on AWS once, then run
+the portal locally against it.
 
 ```bash
+# 1. Stand up the remote platform (once), WITHOUT hosting the portal on AWS
+cd ../bootstrap
+export TF_VAR_deploy_backstage="false"
+terraform apply          # creates the requests repo, pipeline factory, IAM, OPA artifacts
+
+# 2. Run the portal on your machine against that platform
+cd ..
+cp .env.example .env     # set POSTGRES_PASSWORD, AWS_REGION, PLATFORM_REQUESTS_REPO
 docker compose up -d
 ```
 
-This starts Backstage, PostgreSQL, and the OPA policy server. See the root
-`docker-compose.yml` for the full service definition.
+This starts Backstage and PostgreSQL. There is **no local OPA server**: policy
+evaluation runs inside the remote workload pipeline's CodeBuild plan stage. See
+the root `docker-compose.yml` for the full service definition.
+
+> **`deploy_backstage=true` instead?** Then AWS hosts the identical portal on ECS
+> and you skip docker-compose entirely: just open the `portal_url` output.
 
 ### Environment variables reference
 
-| Variable            | Description                              | Default           |
-|---------------------|------------------------------------------|--------------------|
-| `POSTGRES_HOST`     | PostgreSQL hostname                      | `postgres`         |
-| `POSTGRES_PORT`     | PostgreSQL port                          | `5432`             |
-| `POSTGRES_USER`     | PostgreSQL username                      | `backstage`        |
-| `POSTGRES_PASSWORD` | PostgreSQL password                      | (required)         |
-| `GITHUB_TOKEN`      | GitHub PAT for integrations              | (required)         |
-| `APP_BASE_URL`      | Frontend URL (production)                | `http://localhost:3000` |
-| `BACKEND_BASE_URL`  | Backend URL (production)                 | `http://localhost:7007` |
-| `TF_STATE_BUCKET`   | S3 bucket for Terraform state            | (required for provisioning) |
-| `TF_STATE_REGION`   | AWS region for state bucket              | (required for provisioning) |
-| `TF_LOCK_TABLE`     | DynamoDB table for state locking         | (required for provisioning) |
+| Variable                 | Description                                        | Default           |
+|--------------------------|----------------------------------------------------|--------------------|
+| `POSTGRES_HOST`          | PostgreSQL hostname                                | `postgres`         |
+| `POSTGRES_PORT`          | PostgreSQL port                                    | `5432`             |
+| `POSTGRES_USER`          | PostgreSQL username                                | `backstage`        |
+| `POSTGRES_PASSWORD`      | PostgreSQL password                                | (required)         |
+| `AWS_REGION`             | Region the platform lives in                       | `us-east-1`        |
+| `PLATFORM_REQUESTS_REPO` | CodeCommit repo the scaffolder commits specs to    | `platform-engineering-provisioning-requests` |
+| `AWS_PROFILE`            | Named `~/.aws` profile to use (SSO friendly)       | (default profile)  |
+| `APP_BASE_URL`           | Frontend URL                                       | `http://localhost:3000` |
+| `BACKEND_BASE_URL`       | Backend URL                                        | `http://localhost:3000` |
+
+AWS credentials are not env vars here: docker-compose mounts your `~/.aws` into
+the container (D12), so the portal acts as your own identity. Log in first
+(e.g. `aws sso login`).
 
 ---
 

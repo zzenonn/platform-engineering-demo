@@ -15,7 +15,21 @@ backend:
 
 auth:
   providers:
-    guest: {}
+    guest:
+      # The backend image sets NODE_ENV=production, so the guest provider must be
+      # explicitly allowed. This is a single-operator demo portal, not a shared
+      # multi-user deployment; wire a real auth provider before broadening access.
+      dangerouslyAllowOutsideDevelopment: true
+
+# Platform config. Backstage does NOT run Terraform (the AWS pipeline factory does);
+# it only commits provisioning specs to the requests repo. In hosted mode the ECS
+# task injects AWS_REGION + PLATFORM_REQUESTS_REPO; locally they come from .env.
+platform:
+  region: ${AWS_REGION}
+  requestsRepo: ${PLATFORM_REQUESTS_REPO}
+  # Static account list for the demo (name -> id). Production replaces this with the
+  # AWS Config catalog provider (aws-account Resource entities) per ADR-008.
+  accounts: []
 
 catalog:
   locations:
@@ -55,14 +69,10 @@ catalog:
       rules:
         - allow: [Component]
 
-    # Scaffolder templates
+    # Scaffolder templates (only the wired blueprints have provisioning templates;
+    # containers/caching are removed until those blueprints are wired — see roadmap RM-004)
     - type: file
       target: ./templates/provision-compute/template.yaml
-      rules:
-        - allow: [Template]
-
-    - type: file
-      target: ./templates/provision-containers/template.yaml
       rules:
         - allow: [Template]
 
@@ -72,7 +82,7 @@ catalog:
         - allow: [Template]
 
     - type: file
-      target: ./templates/provision-caching/template.yaml
+      target: ./templates/deprovision/template.yaml
       rules:
         - allow: [Template]
 
