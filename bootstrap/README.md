@@ -91,7 +91,10 @@ export TF_VAR_deploy_backstage="false"              # true = also host Backstage
 export TF_VAR_backstage_allowed_ingress_cidrs='["203.0.113.0/24"]'
 
 # --- 2. Create the state bucket if it does not exist yet (one-time) ---
-aws s3api create-bucket --bucket "$TF_STATE_BUCKET" --region "$AWS_REGION"
+# us-east-1: drop the LocationConstraint line (it errors there). Every other
+# region (including ap-southeast-1) requires it.
+aws s3api create-bucket --bucket "$TF_STATE_BUCKET" --region "$AWS_REGION" \
+  --create-bucket-configuration LocationConstraint="$AWS_REGION"
 aws s3api put-bucket-versioning --bucket "$TF_STATE_BUCKET" \
   --versioning-configuration Status=Enabled
 

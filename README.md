@@ -113,33 +113,83 @@ in [`docs/03-walkthrough.md`](docs/03-walkthrough.md).
 
 ## Quick start
 
-There are two ways to run the portal. Both drive the same remote AWS platform.
+There are two ways to run the portal. Both drive the same remote AWS platform, and both
+start from the **same configuration block**. Set these once; every command below inherits
+them. Terraform reads `TF_VAR_*` automatically, so there are no inline `-var` flags.
 
-**Hosted (one step):** Backstage runs on AWS (ECS + RDS + ALB).
+```bash
+# --- configuration (set these once) ---
+export AWS_PROFILE="my-aws-profile"                  # omit if you use default creds/env keys
+export AWS_REGION="us-east-1"                        # deploy region (e.g. ap-southeast-1 for Singapore)
+export TF_STATE_BUCKET="my-unique-tfstate-bucket"    # must be globally unique; you create it below
+
+export TF_VAR_state_bucket="$TF_STATE_BUCKET"        # state bucket (Terraform backend)
+export TF_VAR_region="$AWS_REGION"                   # provider region (var.region)
+export TF_VAR_platform_account_id="$(aws sts get-caller-identity --query Account --output text)"
+
+# --- one-time state bucket (Terraform cannot store the state for its own state bucket) ---
+# us-east-1: omit the LocationConstraint line. Every other region requires it.
+aws s3api create-bucket --bucket "$TF_STATE_BUCKET" --region "$AWS_REGION" \
+  --create-bucket-configuration LocationConstraint="$AWS_REGION"
+aws s3api put-bucket-versioning --bucket "$TF_STATE_BUCKET" \
+  --versioning-configuration Status=Enabled
+```
+
+**Hosted:** Backstage runs on AWS (ECS + RDS + ALB) behind an IP-restricted load balancer.
+Because ECS pulls the portal image from ECR, and ECR does not exist until the first apply,
+hosted mode is a three-move sequence: bootstrap with the portal off, push the image, then
+re-apply with it on.
 
 ```bash
 cd bootstrap
-export TF_VAR_deploy_backstage="true"
-# set the other inputs (see bootstrap/README.md), then:
-terraform init -backend-config="bucket=$TF_STATE_BUCKET" -backend-config="key=bootstrap/terraform.tfstate" -backend-config="region=$AWS_REGION"
+
+# The ALB is locked to the source IP you browse from (no allow-all default).
+# This captures your current public IP; re-run it and re-apply if your IP changes.
+export TF_VAR_backstage_allowed_ingress_cidrs="[\"$(curl -s https://checkip.amazonaws.com)/32\"]"
+
+# 1. bootstrap with the portal OFF (creates the ECR repo, factory, requests repo, etc.)
+export TF_VAR_deploy_backstage="false"
+terraform init \
+  -backend-config="bucket=$TF_STATE_BUCKET" \
+  -backend-config="key=bootstrap/terraform.tfstate" \
+  -backend-config="region=$AWS_REGION"
 terraform apply
-# open the portal_url output
+
+# 2. build and push the Backstage image to the ECR repo just created
+cd ../backstage
+ECR_URL="$(terraform -chdir=../bootstrap output -raw ecr_repository_url)"
+aws ecr get-login-password --region "$AWS_REGION" \
+  | docker login --username AWS --password-stdin "$(dirname "$ECR_URL")"
+yarn install && yarn build:backend
+docker image build . -f packages/backend/Dockerfile --tag "${ECR_URL}:latest"
+docker push "${ECR_URL}:latest"
+
+# 3. re-apply with the portal ON
+cd ../bootstrap
+export TF_VAR_deploy_backstage="true"
+terraform apply
+terraform output -raw portal_url    # open this in the browser
 ```
 
-**Local (two steps):** the platform runs on AWS, the portal runs on your laptop.
+**Local:** the platform runs on AWS, the portal runs on your laptop. No public ALB, so no
+IP whitelist needed.
 
 ```bash
 cd bootstrap
 export TF_VAR_deploy_backstage="false"
-terraform init -backend-config="bucket=$TF_STATE_BUCKET" -backend-config="key=bootstrap/terraform.tfstate" -backend-config="region=$AWS_REGION"
+terraform init \
+  -backend-config="bucket=$TF_STATE_BUCKET" \
+  -backend-config="key=bootstrap/terraform.tfstate" \
+  -backend-config="region=$AWS_REGION"
 terraform apply
 
 cd ..
-cp .env.example .env    # set POSTGRES_PASSWORD, AWS_REGION, PLATFORM_REQUESTS_REPO
+cp .env.example .env    # set POSTGRES_PASSWORD, AWS_REGION, PLATFORM_REQUESTS_REPO (= requests-repo output)
 docker compose up -d
+# open http://localhost:3000
 ```
 
-See [`bootstrap/README.md`](bootstrap/README.md) for the platform inputs and
+See [`bootstrap/README.md`](bootstrap/README.md) for the full platform inputs and
 [`backstage/README.md`](backstage/README.md) for the portal.
 
 ---
