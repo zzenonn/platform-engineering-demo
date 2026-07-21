@@ -374,6 +374,12 @@ resource "aws_ecs_service" "this" {
   desired_count   = 1
   launch_type     = "FARGATE"
 
+  # Backstage runs DB migrations for ~10 plugins on boot, which takes longer than
+  # the ALB unhealthy threshold (5 x 30s) allows from a cold start. Without a grace
+  # period ECS kills the task mid-boot for "failed ELB health checks" (clean exit 0)
+  # and relaunches it, flapping the service. Ignore ALB health during boot.
+  health_check_grace_period_seconds = 300
+
   network_configuration {
     subnets          = var.private_subnet_ids
     security_groups  = [aws_security_group.ecs.id]
