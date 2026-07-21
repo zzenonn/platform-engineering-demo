@@ -87,7 +87,7 @@ ECS service pulls the image from ECR, you push the image once after the ECR repo
 # after Step 1 created the ECR repo (see the ecr_repository_url output)
 cd backstage
 aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$(dirname "$(terraform -chdir=../bootstrap output -raw ecr_repository_url)")"
-yarn install && yarn build:backend
+# The Dockerfile is multi-stage (install + build happen inside docker), so no host yarn build is needed.
 docker image build . -f packages/backend/Dockerfile --tag "$(terraform -chdir=../bootstrap output -raw ecr_repository_url):latest"
 docker push "$(terraform -chdir=../bootstrap output -raw ecr_repository_url):latest"
 

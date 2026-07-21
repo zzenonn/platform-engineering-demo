@@ -160,7 +160,8 @@ cd ../backstage
 ECR_URL="$(terraform -chdir=../bootstrap output -raw ecr_repository_url)"
 aws ecr get-login-password --region "$AWS_REGION" \
   | docker login --username AWS --password-stdin "$(dirname "$ECR_URL")"
-yarn install && yarn build:backend
+# The Dockerfile is multi-stage: yarn install + build run inside docker,
+# so no host Node/yarn toolchain is needed.
 docker image build . -f packages/backend/Dockerfile --tag "${ECR_URL}:latest"
 docker push "${ECR_URL}:latest"
 

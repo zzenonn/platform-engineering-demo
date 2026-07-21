@@ -149,11 +149,12 @@ The catalog page is mounted at `/` (the root). From there you can:
 
 ### Building the Docker image
 
-The scaffolded `packages/backend/Dockerfile` builds a production image:
+`packages/backend/Dockerfile` is **multi-stage**: `yarn install`, `yarn tsc`, and
+`yarn build:backend` all run inside the build, so `docker build` is self-contained
+(no host Node/yarn toolchain required). Build from the repo root as the context:
 
 ```bash
 # From the backstage/ directory
-yarn build:backend
 docker image build . -f packages/backend/Dockerfile --tag backstage:latest
 ```
 
