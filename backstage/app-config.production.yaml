@@ -12,6 +12,12 @@ backend:
       port: ${POSTGRES_PORT}
       user: ${POSTGRES_USER}
       password: ${POSTGRES_PASSWORD}
+      # RDS PostgreSQL 15+ ships rds.force_ssl=1 in its default parameter group, so
+      # the server rejects plaintext connections ("no encryption"). Connect over TLS.
+      # rejectUnauthorized:false accepts the RDS-managed cert without bundling the CA;
+      # for full chain validation, mount the RDS CA and set ca + rejectUnauthorized:true.
+      ssl:
+        rejectUnauthorized: false
 
 auth:
   providers:
