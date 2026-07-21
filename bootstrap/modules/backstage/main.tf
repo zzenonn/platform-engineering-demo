@@ -135,6 +135,29 @@ resource "aws_db_subnet_group" "this" {
   tags       = var.tags
 }
 
+# RDS PostgreSQL 15+ defaults to rds.force_ssl=1, which rejects plaintext
+# connections. For this single-operator demo we allow unencrypted in-VPC traffic
+# (the DB is private, not publicly accessible) so the Backstage pg client connects
+# without TLS config. Re-enabling enforced TLS (server force_ssl=1 + client ssl with
+# the RDS CA bundle) is tracked as RM-018. force_ssl is a static parameter, so the
+# instance reboots to apply it (apply_method = pending-reboot).
+resource "aws_db_parameter_group" "this" {
+  name_prefix = "${var.name}-pg"
+  family      = "postgres${split(".", var.postgres_version)[0]}"
+
+  parameter {
+    name         = "rds.force_ssl"
+    value        = "0"
+    apply_method = "pending-reboot"
+  }
+
+  lifecycle {
+    create_before_destroy = true
+  }
+
+  tags = var.tags
+}
+
 resource "aws_db_instance" "this" {
   identifier     = "${var.name}-db"
   engine         = "postgres"
@@ -151,9 +174,14 @@ resource "aws_db_instance" "this" {
   port     = local.db_port
 
   db_subnet_group_name   = aws_db_subnet_group.this.name
+  parameter_group_name   = aws_db_parameter_group.this.name
   vpc_security_group_ids = [aws_security_group.rds.id]
   multi_az               = false
   publicly_accessible    = false
+
+  # Applying the parameter-group change (rds.force_ssl=0, a static param) requires
+  # a reboot; let Terraform apply pending param changes immediately for the demo.
+  apply_immediately = true
 
   backup_retention_period = 1
   skip_final_snapshot     = true
