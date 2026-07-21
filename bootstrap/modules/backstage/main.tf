@@ -15,6 +15,13 @@ locals {
   # "-alb"/"-tg" suffix is added, so derive a bounded base (28 chars leaves room for
   # the longest suffix; trim any trailing hyphen the truncation might leave).
   lb_base = trimsuffix(substr(var.name, 0, 28), "-")
+
+  # Public URL the portal is reached at. app-config.production.yaml resolves
+  # ${APP_BASE_URL}/${BACKEND_BASE_URL} from these; without them app.baseUrl is
+  # empty and plugin-app-backend serves nothing at "/" (404). Same scheme+host as
+  # the portal_url output.
+  scheme   = local.https ? "https" : "http"
+  base_url = "${local.scheme}://${aws_lb.this.dns_name}"
 }
 
 # ---------------------------------------------------------------------------
@@ -310,6 +317,10 @@ resource "aws_ecs_task_definition" "this" {
       { name = "POSTGRES_DB", value = local.db_name },
       { name = "AWS_REGION", value = data.aws_region.current.name },
       { name = "PLATFORM_REQUESTS_REPO", value = var.requests_repo_name },
+      # Public base URLs; without these app-config's app.baseUrl is empty and the
+      # frontend is not served at "/" (404). Both point at the ALB.
+      { name = "APP_BASE_URL", value = local.base_url },
+      { name = "BACKEND_BASE_URL", value = local.base_url },
     ]
     # Secret DB password injected from Secrets Manager (Q3=A).
     secrets = [
