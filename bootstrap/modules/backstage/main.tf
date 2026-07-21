@@ -9,6 +9,12 @@ locals {
   db_username = "backstage"
   db_port     = 5432
   https       = var.acm_certificate_arn != ""
+
+  # ELB (load balancer + target group) names are capped at 32 chars by the AWS API,
+  # unlike the SG/ECS/RDS/IAM resources below. var.name can exceed that once the
+  # "-alb"/"-tg" suffix is added, so derive a bounded base (28 chars leaves room for
+  # the longest suffix; trim any trailing hyphen the truncation might leave).
+  lb_base = trimsuffix(substr(var.name, 0, 28), "-")
 }
 
 # ---------------------------------------------------------------------------
@@ -153,7 +159,7 @@ resource "aws_db_instance" "this" {
 # ALB
 # ---------------------------------------------------------------------------
 resource "aws_lb" "this" {
-  name               = "${var.name}-alb"
+  name               = "${local.lb_base}-alb"
   load_balancer_type = "application"
   internal           = false
   security_groups    = [aws_security_group.alb.id]
@@ -163,7 +169,7 @@ resource "aws_lb" "this" {
 }
 
 resource "aws_lb_target_group" "this" {
-  name        = "${var.name}-tg"
+  name        = "${local.lb_base}-tg"
   port        = var.container_port
   protocol    = "HTTP"
   vpc_id      = var.vpc_id
