@@ -86,7 +86,7 @@ phases:
               && terraform destroy -input=false -auto-approve \
                    -var="workload_name=$WORKLOAD" -var="repository_name=$WORKLOAD" -var="target_role_arn=$TARGET_ROLE_ARN" \
                    -var="state_bucket=$STATE_BUCKET" -var="artifact_bucket=$ARTIFACT_BUCKET" -var="policy_bucket=$POLICY_BUCKET" \
-                   -var="codebuild_role_arn=$CODEBUILD_ROLE_ARN" -var="codepipeline_role_arn=$CODEPIPELINE_ROLE_ARN" \
+                   -var="codebuild_role_arn=$WORKLOAD_CODEBUILD_ROLE_ARN" -var="codepipeline_role_arn=$CODEPIPELINE_ROLE_ARN" \
               || echo "pipeline stack destroy skipped/absent")
             # 3. Delete the workload CodeCommit repo.
             aws codecommit delete-repository --repository-name "$WORKLOAD" --region "$REGION" || true
@@ -136,5 +136,5 @@ phases:
             && terraform apply -input=false -auto-approve \
                  -var="workload_name=$WORKLOAD" -var="repository_name=$REPOSITORY_NAME" -var="target_role_arn=$TARGET_ROLE_ARN" \
                  -var="state_bucket=$STATE_BUCKET" -var="artifact_bucket=$ARTIFACT_BUCKET" -var="policy_bucket=$POLICY_BUCKET" \
-                 -var="codebuild_role_arn=$CODEBUILD_ROLE_ARN" -var="codepipeline_role_arn=$CODEPIPELINE_ROLE_ARN")
+                 -var="codebuild_role_arn=$WORKLOAD_CODEBUILD_ROLE_ARN" -var="codepipeline_role_arn=$CODEPIPELINE_ROLE_ARN")
         done

@@ -105,8 +105,10 @@ resource "aws_codebuild_project" "factory" {
       name  = "POLICY_BUCKET"
       value = var.policy_bucket
     }
+    # NOTE: the CODEBUILD_ prefix is reserved by CodeBuild for its own injected
+    # variables; a user variable starting with it is rejected at CreateProject.
     environment_variable {
-      name  = "CODEBUILD_ROLE_ARN"
+      name  = "WORKLOAD_CODEBUILD_ROLE_ARN"
       value = var.codebuild_role_arn
     }
     environment_variable {
