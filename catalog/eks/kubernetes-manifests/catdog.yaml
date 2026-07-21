@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
       - name: homepage
-        image: 123456789012.dkr.ecr.ap-southeast-1.amazonaws.com/catdog/home:b18660dbc41f6d497897e776ad4424fdf3c1e2b9
+        image: 123456789012.dkr.ecr.<region>.amazonaws.com/catdog/home:latest
         resources:
           requests:
             memory: "64Mi"
@@ -64,7 +64,7 @@ spec:
     spec:
       containers:
       - name: cat
-        image: 123456789012.dkr.ecr.ap-southeast-1.amazonaws.com/catdog/cat:951c1ba8e6a0572d44f42d9b1b58179b5adcc5e9
+        image: 123456789012.dkr.ecr.<region>.amazonaws.com/catdog/cat:latest
         resources:
           requests:
             memory: "64Mi"
@@ -109,7 +109,7 @@ spec:
     spec:
       containers:
       - name: dog
-        image: 123456789012.dkr.ecr.ap-southeast-1.amazonaws.com/catdog/dog:bcdc47b2c2cead00b3cbc02ea2c4812837dca6d7
+        image: 123456789012.dkr.ecr.<region>.amazonaws.com/catdog/dog:latest
         resources:
           requests:
             memory: "64Mi"
